@@ -1,5 +1,6 @@
 package com.soa.user_service.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Optional; // Cần import Optional để xử lý an toàn
@@ -7,7 +8,6 @@ import java.util.Optional; // Cần import Optional để xử lý an toàn
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-
 import com.soa.user_service.entity.ERole;
 import com.soa.user_service.entity.Role;
 import com.soa.user_service.entity.User;
@@ -27,6 +27,12 @@ public class DataSeeder implements CommandLineRunner {
         this.passwordEncoder = passwordEncoder;
     }
 
+    @Value("${ADMIN_EMAIL:}")
+    private String adminEmail;
+
+    @Value("${ADMIN_PASSWORD:}")
+    private String adminPassword;
+
     @Override
     public void run(String... args) throws Exception {
         // 1. Tạo các Role cần thiết
@@ -35,12 +41,11 @@ public class DataSeeder implements CommandLineRunner {
         createRoleIfNotFound(ERole.ROLE_ADMIN);
 
         // 2. Tạo tài khoản Admin nếu chưa tồn tại
-        if (!userRepository.existsByEmail("admin@gmail.com")) {
+        if (!adminEmail.isBlank() && !adminPassword.isBlank() && !userRepository.existsByEmail(adminEmail)) {
             User admin = new User();
             admin.setFullName("Super Admin");
-            admin.setEmail("admin@gmail.com");
-            admin.setPhoneNumber("0999999999");
-            admin.setPassword(passwordEncoder.encode("123456"));
+            admin.setEmail(adminEmail);
+            admin.setPassword(passwordEncoder.encode(adminPassword));
 
             Set<Role> roles = new HashSet<>();
 

@@ -1,5 +1,6 @@
 package com.soa.course_service.controller;
 
+import com.soa.course_service.security.CourseAccess;
 import com.soa.course_service.dto.VideoResponseDTO;
 import com.soa.course_service.service.VideoService;
 import lombok.RequiredArgsConstructor;
@@ -9,7 +10,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-
 import java.io.IOException;
 import java.util.List;
 
@@ -19,6 +19,7 @@ import java.util.List;
 public class VideoController {
 
     private final VideoService videoService;
+    private final CourseAccess access;
 
     @PostMapping(value = "/courses/{courseId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<VideoResponseDTO> addVideo(
@@ -43,7 +44,8 @@ public class VideoController {
 
     @GetMapping("/courses/{courseId}")
     public ResponseEntity<List<VideoResponseDTO>> getVideos(@PathVariable Long courseId,
-            Authentication authentication) {
+            Authentication authentication, @RequestHeader("Authorization") String authorization) {
+        access.requireCourse(courseId, authentication, authorization);
         return ResponseEntity.ok(videoService.getVideosForCourse(courseId, authentication.getName(), "UNKNOWN"));
     }
 }

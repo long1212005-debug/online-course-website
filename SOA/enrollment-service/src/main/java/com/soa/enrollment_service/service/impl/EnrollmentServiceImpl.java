@@ -1,5 +1,7 @@
 package com.soa.enrollment_service.service.impl;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpEntity;
 import com.soa.enrollment_service.dto.EnrollmentResponseDTO;
 import com.soa.enrollment_service.entity.Enrollment;
 import com.soa.enrollment_service.repository.EnrollmentRepository;
@@ -9,7 +11,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
-
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +24,7 @@ public class EnrollmentServiceImpl implements EnrollmentService {
 
     @Value("${service.course.url:http://localhost:8082}")
     private String courseServiceBaseUrl;
+    @Value("${INTERNAL_SECRET}") private String internalSecret;
 
     @Override
     @Transactional
@@ -45,7 +47,7 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         enrollment.setAmount(amount);
         enrollment.setImageUrl(imageUrl);
 
-        enrollmentRepository.save(enrollment);
+        enrollmentRepository.saveAndFlush(enrollment);
         System.out.println(">>> Đã lưu Enrollment thành công cho UserID: " + userId);
 
         // 3. Gọi Course Service tăng số lượng
@@ -73,7 +75,9 @@ public class EnrollmentServiceImpl implements EnrollmentService {
     private void incrementStudentCountInCourseService(Long courseId) {
         RestTemplate restTemplate = new RestTemplate();
         String url = courseServiceBaseUrl + "/api/v1/courses/" + courseId + "/increment-student";
-        restTemplate.put(url, null);
+        var headers = new HttpHeaders();
+        headers.set("X-Internal-Secret", internalSecret);
+        restTemplate.put(url, new HttpEntity<>(headers));
     }
 
     private EnrollmentResponseDTO mapToDTO(Enrollment enrollment) {

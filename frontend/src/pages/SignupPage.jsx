@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import axiosClient from "../api/axiosClient";
 
 const SignupPage = () => {
+  const location = useLocation();
   const navigate = useNavigate();
 
   // State chọn vai trò (mặc định là student)
@@ -45,11 +46,11 @@ const SignupPage = () => {
           ? "/auth/register/teacher"
           : "/auth/register/student";
 
-      const { confirmPassword, ...payload } = formData;
+      const { fullName, email, password, phoneNumber } = formData;
+      const payload = { fullName, email, password, phoneNumber };
       await axiosClient.post(endpoint, payload);
 
-      alert("Đăng ký thành công! Vui lòng đăng nhập.");
-      navigate("/login");
+      navigate("/login", { state: { registered: true, from: location.state?.from } });
     } catch (error) {
       console.error(error);
       const msg =
@@ -61,15 +62,15 @@ const SignupPage = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8 font-sans">
-      <div className="max-w-md w-full space-y-8 bg-white p-10 rounded-2xl shadow-xl border border-gray-100">
+    <div className="flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 font-sans">
+      <div className="max-w-md w-full space-y-8 bg-white p-6 sm:p-9 rounded-lg border border-gray-100">
         {/* Header */}
         <div className="text-center">
-          <h2 className="mt-2 text-3xl font-extrabold text-gray-900">
+          <h2 className="mt-2 text-3xl font-serif font-medium text-gray-900">
             Tạo tài khoản mới
           </h2>
           <p className="mt-2 text-sm text-gray-600">
-            Tham gia cùng cộng đồng học tập hàng đầu
+            Chọn vai trò và điền thông tin đăng ký.
           </p>
         </div>
 
@@ -108,11 +109,11 @@ const SignupPage = () => {
           )}
           <div className="rounded-md shadow-sm -space-y-px">
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="fullName" className="block text-sm font-medium text-gray-700 mb-1">
                 Họ và tên
               </label>
               <input
-                name="fullName"
+                id="fullName" name="fullName"
                 type="text"
                 required
                 className="appearance-none rounded-lg relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
@@ -122,11 +123,11 @@ const SignupPage = () => {
               />
             </div>
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
                 Email
               </label>
               <input
-                name="email"
+                id="email" name="email"
                 type="email"
                 required
                 className="appearance-none rounded-lg relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
@@ -136,11 +137,11 @@ const SignupPage = () => {
               />
             </div>
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="phoneNumber" className="block text-sm font-medium text-gray-700 mb-1">
                 Số điện thoại
               </label>
               <input
-                name="phoneNumber"
+                id="phoneNumber" name="phoneNumber"
                 type="tel"
                 required
                 className="appearance-none rounded-lg relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
@@ -150,11 +151,11 @@ const SignupPage = () => {
               />
             </div>
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
                 Mật khẩu
               </label>
               <input
-                name="password"
+                id="password" name="password"
                 type="password"
                 required
                 className="appearance-none rounded-lg relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
@@ -164,11 +165,11 @@ const SignupPage = () => {
               />
             </div>
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-1">
                 Xác nhận mật khẩu
               </label>
               <input
-                name="confirmPassword"
+                id="confirmPassword" name="confirmPassword"
                 type="password"
                 required
                 className="appearance-none rounded-lg relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
@@ -183,7 +184,7 @@ const SignupPage = () => {
             <button
               type="submit"
               disabled={loading}
-              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 transition duration-150 shadow-lg shadow-purple-500/30 disabled:opacity-70"
+              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-emerald-900 hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 transition duration-150 shadow-none shadow-purple-500/30 disabled:opacity-70"
             >
               {loading
                 ? "Đang xử lý..."
@@ -199,7 +200,7 @@ const SignupPage = () => {
             Đã có tài khoản?{" "}
             <Link
               to="/login"
-              className="font-medium text-purple-600 hover:text-purple-500 hover:underline"
+              className="font-medium text-emerald-800 hover:text-purple-500 hover:underline"
             >
               Đăng nhập ngay
             </Link>

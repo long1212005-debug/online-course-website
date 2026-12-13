@@ -12,7 +12,6 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
-
 import java.io.IOException;
 import java.util.List;
 
@@ -35,17 +34,12 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        System.out.println("=== AUTH FILTER START ===");
-        System.out.println("URI = " + request.getRequestURI());
-        System.out.println("AUTH HEADER = " + request.getHeader("Authorization"));
 
         try {
             String jwt = parseJwt(request);
-            System.out.println("JWT = " + jwt);
 
             if (jwt != null && jwtUtils.validateJwtToken(jwt)) {
                 Long userId = jwtUtils.getUserIdFromJwtToken(jwt);
-                System.out.println("USER ID = " + userId);
 
                 UserPrincipal userPrincipal = UserPrincipal.build(
                         userId,
@@ -56,12 +50,9 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                         userPrincipal, null, userPrincipal.getAuthorities());
 
                 SecurityContextHolder.getContext().setAuthentication(authentication);
-                System.out.println("✅ AUTHENTICATION SET");
-            } else {
-                System.out.println("❌ JWT INVALID OR NULL");
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.debug("Không thể xác thực yêu cầu");
         }
 
         filterChain.doFilter(request, response);

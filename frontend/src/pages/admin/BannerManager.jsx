@@ -1,3 +1,4 @@
+import { mediaUrl } from "../../api/media";
 import { useEffect, useState } from "react";
 import axiosClient from "../../api/axiosClient";
 import AdminHeader from "../../components/admin/AdminHeader";
@@ -17,7 +18,7 @@ const BannerManager = () => {
   });
 
   // URL backend để hiển thị ảnh (Thay đổi port nếu cần)
-  const API_URL = "http://localhost:8080";
+
 
   useEffect(() => {
     fetchBanners();
@@ -88,7 +89,7 @@ const BannerManager = () => {
         await axiosClient.put(`/banners/${id}/deactivate`);
       }
       fetchBanners();
-    } catch (e) {
+    } catch {
       alert("Có lỗi xảy ra khi cập nhật banner.");
     }
   };
@@ -177,7 +178,7 @@ const BannerManager = () => {
                   banner.imageUrl
                     ? banner.imageUrl.startsWith("http")
                       ? banner.imageUrl
-                      : `${API_URL}${banner.imageUrl}`
+                      : mediaUrl(banner.imageUrl)
                     : ""
                 }
                 alt={banner.title}

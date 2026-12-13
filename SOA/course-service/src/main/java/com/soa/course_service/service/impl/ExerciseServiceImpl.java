@@ -1,5 +1,7 @@
 package com.soa.course_service.service.impl;
 
+import org.springframework.transaction.annotation.Transactional;
+import com.soa.course_service.security.MediaLinks;
 import com.soa.course_service.config.UploadStorage;
 import com.soa.course_service.dto.*;
 import com.soa.course_service.entity.*;
@@ -10,7 +12,6 @@ import lombok.extern.slf4j.Slf4j; // 🔥 Import Logger
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.*;
@@ -26,6 +27,7 @@ public class ExerciseServiceImpl implements ExerciseService {
     private final ExerciseRepository exerciseRepository;
     private final VideoRepository videoRepository;
     private final UploadStorage uploadStorage;
+    private final MediaLinks mediaLinks;
     private final SubmissionRepository submissionRepository;
 
     // Map Entity -> DTO
@@ -34,7 +36,7 @@ public class ExerciseServiceImpl implements ExerciseService {
         dto.setId(exercise.getId());
         dto.setTitle(exercise.getTitle());
         dto.setDescription(exercise.getDescription());
-        dto.setQuestionUrl(exercise.getQuestionUrl());
+        dto.setQuestionUrl(mediaLinks.sign(exercise.getQuestionUrl()));
         dto.setType(exercise.getType());
         dto.setIsFree(exercise.getIsFree());
         if (exercise.getVideo() != null) {
@@ -73,6 +75,7 @@ public class ExerciseServiceImpl implements ExerciseService {
     }
 
     @Override
+    @Transactional
     public ExerciseResponseDTO createExercise(ExerciseRequestDTO request, MultipartFile questionFile,
             String teacherEmail) throws IOException {
         log.info(">>> Đang tạo bài tập: {}", request.getTitle()); // 🔥 Log debug
@@ -119,6 +122,7 @@ public class ExerciseServiceImpl implements ExerciseService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<ExerciseResponseDTO> getExercisesByVideo(Long videoId) {
         return exerciseRepository.findByVideoId(videoId).stream()
                 .map(this::mapToDTO)

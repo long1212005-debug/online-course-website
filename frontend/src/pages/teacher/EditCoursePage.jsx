@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { mediaUrl } from "../../api/media";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import axiosClient from "../../api/axiosClient";
 import VideoPlayer from "../../components/VideoPlayer";
@@ -32,6 +33,15 @@ const EditCoursePage = () => {
 
   const [previewVideo, setPreviewVideo] = useState(null);
 
+  const fetchContent = useCallback(async () => {
+    try {
+      const contentRes = await axiosClient.get(`/courses/${id}/content`);
+      setSections(contentRes.data);
+    } catch {
+      console.log("Chưa có nội dung");
+    }
+  }, [id]);
+
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -46,16 +56,7 @@ const EditCoursePage = () => {
       }
     };
     fetchData();
-  }, [id]);
-
-  const fetchContent = async () => {
-    try {
-      const contentRes = await axiosClient.get(`/courses/${id}/content`);
-      setSections(contentRes.data);
-    } catch (e) {
-      console.log("Chưa có nội dung");
-    }
-  };
+  }, [id, fetchContent]);
 
   const handleUpdateCourse = async (formData) => {
     const data = new FormData();
@@ -71,7 +72,7 @@ const EditCoursePage = () => {
       setCourse(res.data);
       setIsEditModalOpen(false);
       alert("Cập nhật thông tin thành công!");
-    } catch (error) {
+    } catch {
       alert("Lỗi khi cập nhật khóa học!");
     }
   };
@@ -82,7 +83,7 @@ const EditCoursePage = () => {
       try {
         await axiosClient.post(`/courses/${id}/sections`, { title });
         fetchContent();
-      } catch (e) {
+      } catch {
         alert("Lỗi thêm chương");
       }
     }
@@ -173,7 +174,7 @@ const EditCoursePage = () => {
       try {
         await axiosClient.delete(`/videos/${videoId}`);
         fetchContent();
-      } catch (e) {
+      } catch {
         alert("Lỗi khi xóa video");
       }
     }
@@ -208,7 +209,7 @@ const EditCoursePage = () => {
         <img
           src={
             course.imageUrl
-              ? `http://localhost:8080${course.imageUrl}`
+              ? mediaUrl(course.imageUrl)
               : "https://via.placeholder.com/150"
           }
           alt=""
@@ -368,7 +369,7 @@ const EditCoursePage = () => {
                             <button
                               onClick={() =>
                                 setPreviewVideo({
-                                  url: `http://localhost:8080${lesson.videoUrl}`,
+                                  url: mediaUrl(lesson.videoUrl),
                                   title: lesson.title,
                                 })
                               }
@@ -531,7 +532,7 @@ const EditCoursePage = () => {
             </div>
             <VideoPlayer
               src={previewVideo.url}
-              poster={`http://localhost:8080${course.imageUrl}`}
+              poster={mediaUrl(course.imageUrl)}
             />
             <div className="p-4 text-white font-medium text-center bg-gray-900">
               {previewVideo.title}

@@ -37,6 +37,8 @@ public class SecurityConfig {
                                 "/api/v1/payments/momo-return",
                                 "/api/v1/payments/momo-ipn"
                         ).permitAll()
+                        .requestMatchers("/api/v1/payments/history", "/api/v1/payments/stats/**",
+                                "/api/v1/wallet/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/wallet/**").authenticated()
                         .anyRequest().authenticated());
 

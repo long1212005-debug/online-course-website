@@ -1,32 +1,35 @@
+x-java: &java
+  JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms48m -Xmx256m -XX:ActiveProcessorCount=2}
+
 services:
   mysql:
     image: mysql:8.0
-    container_name: mysql
-    ports:
-      - "3307:3306"
     environment:
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run scripts/init-env.sh}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Run scripts/init-env.sh}
+      COURSE_DB_PASSWORD: ${COURSE_DB_PASSWORD:?Run scripts/init-env.sh}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Run scripts/init-env.sh}
+      ENROLLMENT_DB_PASSWORD: ${ENROLLMENT_DB_PASSWORD:?Run scripts/init-env.sh}
     volumes:
       - mysql-data:/var/lib/mysql
       - ./mysql-init:/docker-entrypoint-initdb.d:ro
     networks:
       - soa-network
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql --protocol=tcp -h 127.0.0.1 -uroot -e "SELECT 1"']
       interval: 10s
       timeout: 5s
       retries: 10
     restart: unless-stopped
 
   rabbitmq:
-    image: rabbitmq:3-management-alpine
-    container_name: rabbitmq
+    hostname: rabbitmq
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    image: rabbitmq:3.13-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: admin
-      RABBITMQ_DEFAULT_PASS: admin
-    ports:
-      - "5672:5672"
-      - "15672:15672"
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:?Run scripts/init-env.sh}
     networks:
       - soa-network
     healthcheck:
@@ -38,81 +41,88 @@ services:
 
   config-service:
     image: soa-config-service:latest
-    container_name: config-service
     build:
       context: ./config-service
       dockerfile: Dockerfile
-    ports:
-      - "8888:8888"
     environment:
+      <<: *java
       EUREKA_HOST: discovery-service
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8888/api-gateway/default"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
     networks:
       - soa-network
     restart: unless-stopped
 
   discovery-service:
     image: soa-discovery-service:latest
-    container_name: discovery-service
     build:
       context: ./discovery-service
       dockerfile: Dockerfile
-    ports:
-      - "8761:8761"
     environment:
+      <<: *java
       CONFIG_HOST: config-service
     depends_on:
-      - config-service
+      config-service:
+        condition: service_healthy
     networks:
       - soa-network
     restart: unless-stopped
 
   api-gateway:
     image: soa-api-gateway:latest
-    container_name: api-gateway
     build:
       context: ./api-gateway
       dockerfile: Dockerfile
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
     environment:
+      <<: *java
       CONFIG_HOST: config-service
       EUREKA_HOST: discovery-service
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:${WEB_PORT:-3000}}
       COURSE_SERVICE_URL: http://course-service:8082
       SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
       SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://discovery-service:8761/eureka/"}}}}'
     depends_on:
-      - config-service
-      - discovery-service
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
     networks:
       - soa-network
     restart: unless-stopped
 
   user-service:
     image: soa-user-service:latest
-    container_name: user-service
     build:
       context: ./user-service
       dockerfile: Dockerfile
-    ports:
-      - "8081:8081"
     environment:
+      <<: *java
       CONFIG_HOST: config-service
       EUREKA_HOST: discovery-service
+      DB_BASELINE_EXISTING: ${DB_BASELINE_EXISTING:-false}
       DB_HOST: mysql
-      DB_USERNAME: root
-      DB_PASSWORD: root
+      DB_USERNAME: user_app
+      DB_PASSWORD: ${USER_DB_PASSWORD:?Run scripts/init-env.sh}
+      JWT_SECRET: ${JWT_SECRET:?Run scripts/init-env.sh}
       RABBIT_HOST: rabbitmq
       RABBIT_USERNAME: admin
-      RABBIT_PASSWORD: admin
-      FRONTEND_URL: http://localhost:3000
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:?Run scripts/init-env.sh}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:${WEB_PORT:-3000}}
     depends_on:
       mysql:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
       config-service:
-        condition: service_started
+        condition: service_healthy
       discovery-service:
         condition: service_started
     networks:
@@ -121,23 +131,25 @@ services:
 
   course-service:
     image: soa-course-service:latest
-    container_name: course-service
     build:
       context: ./course-service
       dockerfile: Dockerfile
-    ports:
-      - "8082:8082"
     volumes:
-      - ./uploads_data:/app/uploads
+      - ${UPLOAD_STORAGE:-course-uploads}:/app/uploads
     environment:
+      <<: *java
       CONFIG_HOST: config-service
       EUREKA_HOST: discovery-service
+      DB_BASELINE_EXISTING: ${DB_BASELINE_EXISTING:-false}
       DB_HOST: mysql
-      DB_USERNAME: root
-      DB_PASSWORD: root
+      DB_USERNAME: course_app
+      DB_PASSWORD: ${COURSE_DB_PASSWORD:?Run scripts/init-env.sh}
+      JWT_SECRET: ${JWT_SECRET:?Run scripts/init-env.sh}
       RABBIT_HOST: rabbitmq
       RABBIT_USERNAME: admin
-      RABBIT_PASSWORD: admin
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:?Run scripts/init-env.sh}
+      ENROLLMENT_SERVICE_URL: http://enrollment-service:8084
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Run scripts/init-env.sh}
       UPLOAD_DIR: /app/uploads
     depends_on:
       mysql:
@@ -145,7 +157,7 @@ services:
       rabbitmq:
         condition: service_healthy
       config-service:
-        condition: service_started
+        condition: service_healthy
       discovery-service:
         condition: service_started
     networks:
@@ -154,30 +166,36 @@ services:
 
   payment-service:
     image: soa-payment-service:latest
-    container_name: payment-service
     build:
       context: ./payment-service
       dockerfile: Dockerfile
-    ports:
-      - "8083:8083"
     environment:
+      <<: *java
       CONFIG_HOST: config-service
       EUREKA_HOST: discovery-service
+      DB_BASELINE_EXISTING: ${DB_BASELINE_EXISTING:-false}
       DB_HOST: mysql
-      DB_USERNAME: root
-      DB_PASSWORD: root
+      DB_USERNAME: payment_app
+      DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Run scripts/init-env.sh}
+      JWT_SECRET: ${JWT_SECRET:?Run scripts/init-env.sh}
       RABBIT_HOST: rabbitmq
       RABBIT_USERNAME: admin
-      RABBIT_PASSWORD: admin
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:?Run scripts/init-env.sh}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Run scripts/init-env.sh}
+      COURSE_SERVICE_URL: http://course-service:8082
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_SECRET_KEY: ${VNPAY_SECRET_KEY:-}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:${WEB_PORT:-3000}/api/v1/payments/vnpay-return}
+      PAYMENT_TEST_MODE_ENABLED: ${PAYMENT_TEST_MODE_ENABLED:-false}
       ENROLLMENT_SERVICE_URL: http://enrollment-service:8084
-      FRONTEND_URL: http://localhost:3000
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:${WEB_PORT:-3000}}
     depends_on:
       mysql:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
       config-service:
-        condition: service_started
+        condition: service_healthy
       discovery-service:
         condition: service_started
     networks:
@@ -186,21 +204,22 @@ services:
 
   enrollment-service:
     image: soa-enrollment-service:latest
-    container_name: enrollment-service
     build:
       context: ./enrollment-service
       dockerfile: Dockerfile
-    ports:
-      - "8084:8084"
     environment:
+      <<: *java
       CONFIG_HOST: config-service
       EUREKA_HOST: discovery-service
+      DB_BASELINE_EXISTING: ${DB_BASELINE_EXISTING:-false}
       DB_HOST: mysql
-      DB_USERNAME: root
-      DB_PASSWORD: root
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Run scripts/init-env.sh}
+      DB_USERNAME: enrollment_app
+      DB_PASSWORD: ${ENROLLMENT_DB_PASSWORD:?Run scripts/init-env.sh}
+      JWT_SECRET: ${JWT_SECRET:?Run scripts/init-env.sh}
       RABBIT_HOST: rabbitmq
       RABBIT_USERNAME: admin
-      RABBIT_PASSWORD: admin
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:?Run scripts/init-env.sh}
       COURSE_SERVICE_URL: http://course-service:8082
     depends_on:
       mysql:
@@ -208,7 +227,7 @@ services:
       rabbitmq:
         condition: service_healthy
       config-service:
-        condition: service_started
+        condition: service_healthy
       discovery-service:
         condition: service_started
     networks:
@@ -217,24 +236,24 @@ services:
 
   notification-service:
     image: soa-notification-service:latest
-    container_name: notification-service
     build:
       context: ./notification-service
       dockerfile: Dockerfile
-    ports:
-      - "8085:8085"
     environment:
+      <<: *java
       CONFIG_HOST: config-service
       EUREKA_HOST: discovery-service
       RABBIT_HOST: rabbitmq
       RABBIT_USERNAME: admin
-      RABBIT_PASSWORD: admin
-      FRONTEND_URL: http://localhost:3000
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:?Run scripts/init-env.sh}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:${WEB_PORT:-3000}}
     depends_on:
       rabbitmq:
         condition: service_healthy
       config-service:
-        condition: service_started
+        condition: service_healthy
       discovery-service:
         condition: service_started
     networks:
@@ -243,12 +262,11 @@ services:
 
   frontend:
     image: webbankhoahoc-frontend:latest
-    container_name: frontend
     build:
       context: ../frontend
       dockerfile: Dockerfile
     ports:
-      - "3000:80"
+      - "127.0.0.1:${WEB_PORT:-3000}:80"
     depends_on:
       - api-gateway
     networks:
@@ -256,6 +274,8 @@ services:
     restart: unless-stopped
 
 volumes:
+  course-uploads:
+  rabbit-data:
   mysql-data:
 
 networks:

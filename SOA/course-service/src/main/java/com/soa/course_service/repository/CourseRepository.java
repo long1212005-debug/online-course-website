@@ -1,16 +1,19 @@
 package com.soa.course_service.repository;
 
+import org.springframework.data.jpa.repository.Modifying;
 import com.soa.course_service.entity.Course;
 import com.soa.course_service.entity.CourseStatus;
-
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
-
 import java.util.List;
 
 @Repository
 public interface CourseRepository extends JpaRepository<Course, Long> {
+
+    @Modifying
+    @Query("update Course c set c.studentCount = coalesce(c.studentCount, 0) + 1 where c.id = :id")
+    int incrementStudentCount(Long id);
 
     List<Course> findByTeacherEmail(String teacherEmail);
 

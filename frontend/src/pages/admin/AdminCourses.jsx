@@ -1,3 +1,4 @@
+import { mediaUrl } from "../../api/media";
 import React, { useEffect, useState } from "react";
 import axiosClient from "../../api/axiosClient";
 import AdminHeader from "../../components/admin/AdminHeader";
@@ -102,7 +103,7 @@ const AdminCourses = () => {
         await axiosClient.delete(`/courses/admin/${id}`);
         setCourses(courses.filter((c) => c.id !== id));
         alert("Đã xóa thành công!");
-      } catch (e) {
+      } catch {
         alert("Lỗi khi xóa!");
       }
     }
@@ -112,7 +113,7 @@ const AdminCourses = () => {
     try {
       await axiosClient.put(`/courses/${id}/approve`);
       fetchData(); // Reload để cập nhật trạng thái
-    } catch (e) {
+    } catch {
       alert("Lỗi duyệt khóa học");
     }
   };
@@ -121,7 +122,7 @@ const AdminCourses = () => {
     try {
       await axiosClient.put(`/courses/${id}/reject`);
       fetchData();
-    } catch (e) {
+    } catch {
       alert("Lỗi từ chối");
     }
   };
@@ -295,7 +296,7 @@ const AdminCourses = () => {
                       <img
                         src={
                           course.imageUrl
-                            ? `http://localhost:8080${course.imageUrl}`
+                            ? mediaUrl(course.imageUrl)
                             : "https://via.placeholder.com/150"
                         }
                         alt=""

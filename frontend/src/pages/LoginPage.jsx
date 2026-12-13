@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import axiosClient from "../api/axiosClient";
 
@@ -10,6 +10,7 @@ const LoginPage = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   const { login } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
 
   const handleLogin = async (e) => {
@@ -34,7 +35,9 @@ const LoginPage = () => {
       // 3. Xử lý chuyển hướng dựa trên Role
       const roles = userData.roles || [];
 
-      if (roles.includes("ROLE_ADMIN")) {
+      if (location.state?.from?.startsWith("/") && !location.state.from.startsWith("//")) {
+        navigate(location.state.from, { replace: true });
+      } else if (roles.includes("ROLE_ADMIN")) {
         // Nếu là Admin -> Trang quản trị
         navigate("/admin");
       } else if (roles.includes("ROLE_TEACHER")) {
@@ -59,45 +62,31 @@ const LoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8 font-sans">
-      <div className="max-w-md w-full space-y-8 bg-white p-10 rounded-2xl shadow-xl">
+    <div className="flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 font-sans">
+      <div className="max-w-md w-full space-y-8 bg-white p-6 sm:p-9 rounded-lg border">
         {/* Header Form */}
         <div>
-          <h2 className="mt-2 text-center text-3xl font-extrabold text-gray-900 tracking-tight">
+          <h2 className="mt-2 text-center text-3xl font-serif font-medium text-gray-900 tracking-tight">
             Đăng nhập
           </h2>
           <p className="mt-2 text-center text-sm text-gray-600">
             Hoặc{" "}
             <Link
-              to="/signup"
-              className="font-medium text-purple-600 hover:text-purple-500 transition"
+              to="/signup" state={{ from: location.state?.from }}
+              className="font-medium text-emerald-800 hover:text-purple-500 transition"
             >
               đăng ký tài khoản mới
             </Link>
           </p>
         </div>
 
-        {/* Thông báo lỗi */}
-        {error && (
-          <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded-md">
-            <div className="flex">
-              <div className="flex-shrink-0">
-                <span className="material-icons text-red-500 text-xl">
-                  error
-                </span>
-              </div>
-              <div className="ml-3">
-                <p className="text-sm text-red-700 font-medium">{error}</p>
-              </div>
-            </div>
-          </div>
-        )}
+        {location.state?.registered && <p role="status" className="rounded border border-green-200 bg-green-50 p-3 text-sm">Đã tạo tài khoản. Bạn có thể đăng nhập ngay.</p>}
+        {error && <p role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-        {/* Form */}
         <form className="mt-8 space-y-6" onSubmit={handleLogin}>
           <div className="rounded-md shadow-sm space-y-4">
             <div>
-              <label htmlFor="email-address" className="sr-only">
+              <label htmlFor="email-address" className="mb-1 block text-sm font-medium">
                 Email
               </label>
               <input
@@ -113,7 +102,7 @@ const LoginPage = () => {
               />
             </div>
             <div>
-              <label htmlFor="password" className="sr-only">
+              <label htmlFor="password" className="mb-1 block text-sm font-medium">
                 Mật khẩu
               </label>
               <input
@@ -131,25 +120,12 @@ const LoginPage = () => {
           </div>
 
           <div className="flex items-center justify-between">
-            <div className="flex items-center">
-              <input
-                id="remember-me"
-                name="remember-me"
-                type="checkbox"
-                className="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
-              />
-              <label
-                htmlFor="remember-me"
-                className="ml-2 block text-sm text-gray-900"
-              >
-                Ghi nhớ đăng nhập
-              </label>
-            </div>
+
 
             <div className="text-sm">
               <Link
                 to="/forgot-password"
-                className="font-medium text-purple-600 hover:text-purple-500 transition"
+                className="font-medium text-emerald-800 hover:text-purple-500 transition"
               >
                 Quên mật khẩu?
               </Link>
@@ -163,8 +139,8 @@ const LoginPage = () => {
               className={`group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-bold rounded-lg text-white ${
                 isLoading
                   ? "bg-purple-400 cursor-not-allowed"
-                  : "bg-purple-600 hover:bg-purple-700 focus:ring-2 focus:ring-offset-2 focus:ring-purple-500"
-              } transition-all duration-200 ease-in-out transform hover:-translate-y-0.5 shadow-lg`}
+                  : "bg-emerald-900 hover:bg-emerald-800 focus:ring-2 focus:ring-offset-2 focus:ring-purple-500"
+              } transition-all duration-200 ease-in-out transform hover:-translate-y-0.5 shadow-none`}
             >
               {isLoading ? (
                 <span className="flex items-center gap-2">

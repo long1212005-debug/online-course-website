@@ -1,17 +1,19 @@
+import process from "node:process"
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// https://vite.dev/config/
+const gateway = process.env.GATEWAY_URL || "http://localhost:8080";
 export default defineConfig({
   plugins: [react()],
   server: {
     host: "0.0.0.0",
     port: 5173,
     proxy: {
-      "/api": "http://localhost:8080",
-      "/images": "http://localhost:8080",
-      "/hls": "http://localhost:8080",
-      "/exercises": "http://localhost:8080",
+      "/api": gateway,
+      "/images": gateway,
+      "/hls": gateway,
+      "/exercises": gateway,
+      "/ws": { target: gateway, ws: true },
     },
   },
 })

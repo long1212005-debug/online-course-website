@@ -35,10 +35,17 @@ public class SecurityConfig {
                 // 4️⃣ Phân quyền
                 .authorizeHttpRequests(auth -> auth
 
+                        .requestMatchers(HttpMethod.GET, "/api/v1/banners/active").permitAll()
+                        .requestMatchers("/api/v1/banners/**", "/api/v1/courses/admin/**",
+                                "/api/v1/courses/*/approve", "/api/v1/courses/*/reject").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/courses/*/content").authenticated()
+                        .requestMatchers("/api/v1/courses/my-courses").hasRole("TEACHER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/courses", "/api/v1/courses/*/sections",
+                                "/api/v1/videos/courses/*", "/api/v1/exercises").hasRole("TEACHER")
                         // ================== PUBLIC ==================
 
                         // 🔥 HLS STREAM (BẮT BUỘC PUBLIC)
-                        .requestMatchers("/hls/**").permitAll()
+                        .requestMatchers("/hls/**", "/exercises/**").permitAll()
 
                         // Ảnh tĩnh
                         .requestMatchers("/images/**").permitAll()

@@ -2,3 +2,8 @@ SOA/uploads_data/
 uploads/
 SOA/uploads/
 SOA/course-service/uploads/
+
+.env
+.env.*
+!.env.example
+*.sql.gz

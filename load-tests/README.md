@@ -15,10 +15,9 @@ test API accessibility and large-volume request handling.
 
 ## Prerequisites
 
-Start the whole system first:
+From the repository root, initialize the local configuration as described in the [project README](../README.md), then start the stack:
 
 ```powershell
-cd D:\KTPM\online-course-website
 docker compose up -d
 docker compose ps
 ```
@@ -40,9 +39,10 @@ Open a new terminal after installing k6.
 ## Run a normal load test
 
 ```powershell
-cd D:\KTPM\online-course-website
 k6 run .\load-tests\k6-api-load-test.js
 ```
+
+Payment URL creation is opt-in. Set `INCLUDE_PAYMENT_CREATE=true` and `COURSE_ID` to an approved paid course, with sandbox merchant credentials configured. Both payment endpoints derive the amount and teacher from that course.
 
 Default scenario:
 
@@ -57,8 +57,7 @@ Default scenario:
 ```powershell
 $env:BASE_URL="http://localhost:8080"
 $env:COURSE_ID="1"
-$env:TEACHER_ID="1"
-$env:TEACHER_EMAIL="teacher@example.com"
+$env:INCLUDE_PAYMENT_CREATE="true"
 k6 run .\load-tests\k6-api-load-test.js
 ```
 

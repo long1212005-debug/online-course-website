@@ -11,7 +11,6 @@ import com.soa.payment_service.repository.WithdrawalRequestRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -31,8 +30,8 @@ public class WalletService {
 
     // --- 1. LẤY THÔNG TIN VÍ (Trả về DTO) ---
     public WalletDTO getMyWallet(Long userId) {
-        Wallet wallet = walletRepository.findByUserId(userId)
-                .orElseThrow(() -> new RuntimeException("Ví không tồn tại"));
+        Wallet wallet = walletRepository.findByUserId(userId).orElse(null);
+        if (wallet == null) return new WalletDTO(null, BigDecimal.ZERO, userId, null);
 
         // Map Entity -> DTO
         return new WalletDTO(
@@ -44,8 +43,8 @@ public class WalletService {
 
     // --- 2. LẤY LỊCH SỬ GIAO DỊCH (Trả về List DTO) ---
     public List<WalletTransactionDTO> getMyHistory(Long userId) {
-        Wallet wallet = walletRepository.findByUserId(userId)
-                .orElseThrow(() -> new RuntimeException("Ví không tồn tại"));
+        Wallet wallet = walletRepository.findByUserId(userId).orElse(null);
+        if (wallet == null) return List.of();
 
         List<WalletTransaction> transactions = transactionRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId());
 
@@ -63,7 +62,7 @@ public class WalletService {
     // --- 3. YÊU CẦU RÚT TIỀN ---
     @Transactional
     public void requestWithdrawal(Long userId, BigDecimal amount, String bankInfo) {
-        Wallet wallet = walletRepository.findByUserId(userId)
+        Wallet wallet = walletRepository.findLockedByUserId(userId)
                 .orElseThrow(() -> new RuntimeException("Ví không tồn tại"));
 
         if (wallet.getBalance().compareTo(amount) < 0) {
@@ -101,23 +100,9 @@ public class WalletService {
     // --- 4. XỬ LÝ DOANH THU (Khi có người mua khóa học) ---
     @Transactional
     public void processRevenueShare(Long teacherId, BigDecimal totalAmount, String courseTitle) {
-        Wallet wallet = walletRepository.findByUserId(teacherId)
-                .orElseGet(() -> {
-                    // Nếu chưa có ví thì tạo mới
-                    Wallet newWallet = new Wallet();
-                    newWallet.setUserId(teacherId);
-                    newWallet.setBalance(BigDecimal.ZERO);
-                    newWallet.setUpdatedAt(LocalDateTime.now());
-                    return walletRepository.save(newWallet);
-                });
-
-        // Tính doanh thu: Giả sử giáo viên nhận 60%
         BigDecimal teacherShare = totalAmount.multiply(new BigDecimal("0.60"));
-
-        // Cộng tiền
-        wallet.setBalance(wallet.getBalance().add(teacherShare));
-        wallet.setUpdatedAt(LocalDateTime.now());
-        walletRepository.save(wallet);
+        walletRepository.credit(teacherId, teacherShare);
+        Wallet wallet = walletRepository.findByUserId(teacherId).orElseThrow();
 
         // Lưu lịch sử
         WalletTransaction transaction = new WalletTransaction();

@@ -1,72 +1,113 @@
-name: Continuous Integration
-
+name: Course platform
 on:
-  push:
-    branches:
-      - main
   pull_request:
-    branches:
-      - main
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: course-platform-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   frontend:
-    name: Frontend lint and build
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install dependencies
-        run: npm ci
-      - name: Run ESLint
-        run: npm run lint
-      - name: Build frontend
-        run: npm run build
+      - run: npm ci
+      - run: npm run lint -- --max-warnings 0
+      - run: npm run build
 
-  backend:
-    name: Backend compile (${{ matrix.module }})
+  integration:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        module:
-          - api-gateway
-          - config-service
-          - course-service
-          - discovery-service
-          - enrollment-service
-          - notification-service
-          - payment-service
-          - user-service
-    defaults:
-      run:
-        working-directory: SOA/${{ matrix.module }}
+    timeout-minutes: 40
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: maven
-      - name: Compile and package
+      - uses: actions/checkout@v4
+      - name: Prepare isolated configuration
         run: |
-          chmod +x ./mvnw
-          ./mvnw -B -ntp -DskipTests package
+          scripts/init-env.sh
+          echo "ADMIN_EMAIL=ci-admin@example.com" >> "$GITHUB_ENV"
+          echo "ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "VNPAY_TMN_CODE=LOCALTEST" >> "$GITHUB_ENV"
+          echo "VNPAY_SECRET_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Build and start all services
+        run: |
+          docker compose config -q
+          COMPOSE_PARALLEL_LIMIT=2 docker compose up -d --build
+      - name: Test through Nginx and the gateway
+        run: |
+          SMOKE_VIDEO_PATH="docs/demo/gioi-thieu.mp4" SMOKE_VNPAY_KEY="$VNPAY_SECRET_KEY" python3 scripts/smoke.py
+      - name: Verify database privileges and migrations
+        run: |
+          docker compose exec -T mysql sh -eu -c '
+            for svc in user course payment enrollment; do
+              case "$svc" in
+                user) pass=$USER_DB_PASSWORD ;;
+                course) pass=$COURSE_DB_PASSWORD ;;
+                payment) pass=$PAYMENT_DB_PASSWORD ;;
+                enrollment) pass=$ENROLLMENT_DB_PASSWORD ;;
+              esac
+              MYSQL_PWD="$pass" mysql -u"${svc}_app" "${svc}_service_db" -e "SELECT version, success FROM flyway_schema_history"
+            done
+            if MYSQL_PWD="$COURSE_DB_PASSWORD" mysql -ucourse_app user_service_db -e "SELECT 1"; then exit 1; fi
+          '
+      - name: Archive the tested application images
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          mkdir release-images
+          for module in frontend api-gateway config-service discovery-service user-service course-service enrollment-service payment-service notification-service; do
+            image=$(docker compose images -q "$module")
+            docker tag "$image" "course-release/$module:verified"
+            docker save "course-release/$module:verified" | gzip -1 > "release-images/$module.tar.gz"
+          done
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: verified-images
+          path: release-images/
+          compression-level: 0
+          retention-days: 2
+      - if: failure()
+        run: docker compose ps -a
+      - if: always()
+        run: docker compose down -v
+
+  delivery:
+    needs: [frontend, integration]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-images
+          path: release-images
+      - name: Publish tested images to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for archive in release-images/*.tar.gz; do
+            module=$(basename "$archive" .tar.gz)
+            docker load -i "$archive"
+            image="ghcr.io/${GITHUB_REPOSITORY,,}/$module:$RELEASE_TAG"
+            docker tag "course-release/$module:verified" "$image"
+            docker push "$image"
+          done
