@@ -1,5 +1,9 @@
 package com.soa.course_service.service.impl;
 
+import java.util.HashSet;
+import jakarta.persistence.EntityManager;
+import com.soa.course_service.security.MediaLinks;
+import com.soa.course_service.exception.ResourceNotFoundException;
 import com.soa.course_service.config.UploadStorage;
 import com.soa.course_service.dto.*;
 import com.soa.course_service.entity.*;
@@ -12,7 +16,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.*;
@@ -27,9 +30,11 @@ import java.util.stream.Collectors;
 public class CourseServiceImpl implements CourseService {
 
     private final CourseRepository courseRepository;
+    private final EntityManager entities;
     private final VideoRepository videoRepository;
     private final UserLessonProgressRepository progressRepository;
     private final UploadStorage uploadStorage;
+    private final MediaLinks mediaLinks;
 
     private String formatDuration(Integer seconds) {
         if (seconds == null || seconds == 0)
@@ -112,7 +117,7 @@ public class CourseServiceImpl implements CourseService {
 
     @Override
     public CourseResponseDTO getCourseById(Long id) {
-        return mapToDTO(courseRepository.findById(id).orElseThrow(() -> new RuntimeException("Not found")));
+        return mapToDTO(courseRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khóa học")));
     }
 
     @Override
@@ -147,7 +152,7 @@ public class CourseServiceImpl implements CourseService {
         section.setCourse(course);
         section.setOrderIndex(course.getSections().size());
         course.getSections().add(section);
-        courseRepository.save(course);
+        entities.persist(section);
         return new SectionDTO(section.getId(), section.getTitle(), new ArrayList<>());
     }
 
@@ -157,7 +162,7 @@ public class CourseServiceImpl implements CourseService {
         Course course = courseRepository.findById(courseId).orElseThrow(() -> new RuntimeException("Not found"));
         Set<Long> completedVideoIds = (userId != null)
                 ? progressRepository.findCompletedVideoIdsByCourse(userId, courseId)
-                : new java.util.HashSet<>();
+                : new HashSet<>();
 
         return course.getSections().stream().map(section -> {
             SectionDTO dto = new SectionDTO();
@@ -170,7 +175,7 @@ public class CourseServiceImpl implements CourseService {
                     l.setId(v.getId());
                     l.setTitle(v.getTitle());
                     l.setType("video");
-                    l.setVideoUrl(v.getVideoUrl());
+                    l.setVideoUrl(mediaLinks.sign(v.getVideoUrl()));
                     l.setDuration(formatDuration(v.getDurationInSeconds()));
                     l.setStatus(v.getStatus());
                     l.setCompleted(completedVideoIds.contains(v.getId()));
@@ -234,13 +239,7 @@ public class CourseServiceImpl implements CourseService {
     @Override
     @Transactional
     public void increaseStudentCount(Long courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new RuntimeException("Khóa học không tồn tại"));
-
-        // Tăng thêm 1
-        int currentCount = (course.getStudentCount() == null) ? 0 : course.getStudentCount();
-        course.setStudentCount(currentCount + 1);
-
-        courseRepository.save(course);
+        if (courseRepository.incrementStudentCount(courseId) == 0)
+            throw new ResourceNotFoundException("Không tìm thấy khóa học");
     }
 }

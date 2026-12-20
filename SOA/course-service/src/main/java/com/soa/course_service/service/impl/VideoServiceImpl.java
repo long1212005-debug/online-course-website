@@ -1,5 +1,7 @@
 package com.soa.course_service.service.impl;
 
+import org.springframework.context.ApplicationEventPublisher;
+import com.soa.course_service.security.MediaLinks;
 import com.soa.course_service.config.UploadStorage;
 import com.soa.course_service.dto.VideoResponseDTO;
 import com.soa.course_service.entity.Course;
@@ -13,7 +15,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -30,8 +31,9 @@ public class VideoServiceImpl implements VideoService {
 
     private final VideoRepository videoRepository;
     private final CourseRepository courseRepository;
-    private final HlsService hlsService;
+    private final ApplicationEventPublisher events;
     private final UploadStorage uploadStorage;
+    private final MediaLinks mediaLinks;
 
     // SỬA: Đổi tham số duration từ Long thành Integer để khớp với Controller và
     // Entity
@@ -80,11 +82,7 @@ public class VideoServiceImpl implements VideoService {
         courseRepository.save(course);
         Video savedVideo = videoRepository.save(video);
 
-        try {
-            hlsService.processVideoAsync(savedVideo.getId(), tempMp4Path, fileNameWithoutExt);
-        } catch (Exception e) {
-            System.err.println("Lỗi gọi async: " + e.getMessage());
-        }
+        events.publishEvent(new HlsService.Upload(savedVideo.getId(), tempMp4Path, fileNameWithoutExt));
 
         return convertToResponseDTO(savedVideo);
     }
@@ -167,11 +165,7 @@ public class VideoServiceImpl implements VideoService {
             courseRepository.save(course);
             Video savedVideo = videoRepository.save(video);
 
-            try {
-                hlsService.processVideoAsync(savedVideo.getId(), tempMp4Path, fileNameWithoutExt);
-            } catch (Exception e) {
-                System.err.println("Lỗi gọi async: " + e.getMessage());
-            }
+            events.publishEvent(new HlsService.Upload(savedVideo.getId(), tempMp4Path, fileNameWithoutExt));
 
             return convertToResponseDTO(savedVideo);
         } catch (IOException e) {
@@ -204,7 +198,7 @@ public class VideoServiceImpl implements VideoService {
         VideoResponseDTO dto = new VideoResponseDTO();
         dto.setId(video.getId());
         dto.setTitle(video.getTitle());
-        dto.setVideoUrl(video.getVideoUrl());
+        dto.setVideoUrl(mediaLinks.sign(video.getVideoUrl()));
         dto.setDurationInSeconds(video.getDurationInSeconds());
         dto.setStatus(video.getStatus());
         if (video.getCourse() != null)

@@ -1,36 +1,16 @@
-import { useState, useEffect } from "react";
+import { mediaUrl } from "../../api/media";
+import { useState } from "react";
 
-const CourseModal = ({ isOpen, onClose, onSubmit, initialData }) => {
+const CourseModal = ({ isOpen, ...props }) => isOpen ? <CourseForm key={props.initialData?.id || "new"} {...props} /> : null;
+
+function CourseForm({ onClose, onSubmit, initialData }) {
   const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    price: "",
+    title: initialData?.title || "",
+    description: initialData?.description || "",
+    price: initialData?.price ?? "",
     image: null,
   });
-  const [preview, setPreview] = useState(null);
-
-  // Khi mở modal, nếu có initialData (Sửa) thì điền vào form, nếu không (Thêm) thì reset
-  useEffect(() => {
-    if (initialData) {
-      setFormData({
-        title: initialData.title,
-        description: initialData.description,
-        price: initialData.price,
-        image: null, // Không set file cũ vào input file được
-      });
-      // Hiển thị ảnh cũ
-      setPreview(
-        initialData.imageUrl
-          ? `http://localhost:8080${initialData.imageUrl}`
-          : null
-      );
-    } else {
-      setFormData({ title: "", description: "", price: "", image: null });
-      setPreview(null);
-    }
-  }, [initialData, isOpen]);
-
-  if (!isOpen) return null;
+  const [preview, setPreview] = useState(mediaUrl(initialData?.imageUrl));
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });

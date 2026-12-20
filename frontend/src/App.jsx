@@ -1,52 +1,57 @@
+import { lazy, Suspense } from "react";
 import {
   BrowserRouter,
   Routes,
   Route,
   Outlet,
+  Link,
+  useLocation,
   Navigate,
 } from "react-router-dom";
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthProvider";
+import { useAuth } from "./context/AuthContext";
 import Navbar from "./components/Navbar";
 import HomePage from "./pages/HomePage";
 import CourseDetail from "./pages/CourseDetail";
 import LoginPage from "./pages/LoginPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
+
 import PaymentSuccess from "./pages/PaymentSuccess";
-
-// 🔥 IMPORT MỚI: Trang Lỗi Thanh Toán
 import PaymentFailed from "./pages/PaymentFailed";
-
-import TeacherDashboard from "./pages/teacher/TeacherDashboard";
 import MyCourses from "./pages/student/MyCourses";
-import EditCoursePage from "./pages/teacher/EditCoursePage";
 import SignupPage from "./pages/SignupPage";
-import CourseLearningPage from "./pages/student/CourseLearningPage";
 import BecomeTeacherPage from "./pages/BecomeTeacherPage";
-// Teacher Pages
-import TeacherWallet from "./pages/teacher/TeacherWallet";
 
-// Admin Pages
-import AdminLayout from "./pages/admin/AdminLayout";
-import AdminDashboard from "./pages/admin/AdminDashboard";
-import AdminCourses from "./pages/admin/AdminCourses";
-import AdminRevenue from "./pages/admin/AdminRevenue";
-import AdminUsers from "./pages/admin/AdminUsers";
-import BannerManager from "./pages/admin/BannerManager";
+const TeacherDashboard = lazy(() => import("./pages/teacher/TeacherDashboard"));
+const EditCoursePage = lazy(() => import("./pages/teacher/EditCoursePage"));
+const CourseLearningPage = lazy(() => import("./pages/student/CourseLearningPage"));
 
-// Layout chính
+const TeacherWallet = lazy(() => import("./pages/teacher/TeacherWallet"));
+
+const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminCourses = lazy(() => import("./pages/admin/AdminCourses"));
+const AdminRevenue = lazy(() => import("./pages/admin/AdminRevenue"));
+const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const BannerManager = lazy(() => import("./pages/admin/BannerManager"));
+
+function RequireUser({ role }) {
+  const { user } = useAuth();
+  const location = useLocation();
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (role && !user.roles?.includes(role)) return <Navigate to="/" replace />;
+  return <Outlet />;
+}
+
 const MainLayout = () => {
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="min-h-screen flex flex-col bg-[var(--paper)]">
       <Navbar />
       <main className="flex-grow w-full">
         <Outlet />
       </main>
-      <footer className="bg-gray-900 text-white py-8 mt-auto">
-        <div className="max-w-7xl mx-auto px-6 text-center text-sm text-gray-400">
-          &copy; 2025 CourseMaster, Inc. All rights reserved.
-        </div>
-      </footer>
+      <footer className="mt-auto border-t bg-white"><div className="footer-inner"><span>English Course</span><Link to="/courses">Danh mục khóa học</Link></div></footer>
     </div>
   );
 };
@@ -55,8 +60,9 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <Suspense fallback={<p className="catalog-shell" role="status">Đang mở trang…</p>}>
         <Routes>
-          {/* 🟢 NHÓM 1: PUBLIC / STUDENT / TEACHER (Dùng Layout Chung) */}
+
           <Route element={<MainLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/courses" element={<HomePage />} />
@@ -65,37 +71,41 @@ function App() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/course/:id" element={<CourseDetail />} />
-            {/* ROUTE THANH TOÁN */}
+
             <Route path="/payment-success" element={<PaymentSuccess />} />
             <Route path="/payment-failed" element={<PaymentFailed />} />
-            {/* Student Routes */}
-            <Route path="/my-courses" element={<MyCourses />} />
-            <Route path="/become-teacher" element={<BecomeTeacherPage />} />
-            {/* ❌ ĐÃ XÓA ROUTE /learn/:id Ở ĐÂY */}
-            {/* Teacher Routes */}
-            <Route path="/teacher/dashboard" element={<TeacherDashboard />} />
-            <Route
-              path="/teacher/course/:id/edit"
-              element={<EditCoursePage />}
-            />
-            {/* ROUTE VÍ TIỀN */}
-            <Route path="/teacher/wallet" element={<TeacherWallet />} />
+
+            <Route element={<RequireUser />}>
+              <Route path="/my-courses" element={<MyCourses />} />
+              <Route path="/become-teacher" element={<BecomeTeacherPage />} />
+            </Route>
+            <Route element={<RequireUser role="ROLE_TEACHER" />}>
+
+              <Route path="/teacher/dashboard" element={<TeacherDashboard />} />
+              <Route
+                path="/teacher/course/:id/edit"
+                element={<EditCoursePage />}
+              />
+
+              <Route path="/teacher/wallet" element={<TeacherWallet />} />
+            </Route>
+            <Route path="*" element={<section className="catalog-shell"><h1 className="font-serif text-3xl">Không tìm thấy trang</h1><Link className="underline" to="/courses">Về danh mục khóa học</Link></section>} />
           </Route>
 
-          {/* 🟢 NHÓM 2: TRANG HỌC (Full màn hình, KHÔNG dùng MainLayout) */}
-          {/* 🔥 ĐƯỢC TÁCH RIÊNG RA ĐÂY */}
-          <Route path="/learn/:id" element={<CourseLearningPage />} />
+          <Route element={<RequireUser />}><Route path="/learn/:id" element={<CourseLearningPage />} /></Route>
 
-          {/* 🟢 NHÓM 3: ADMIN */}
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route index element={<Navigate to="dashboard" replace />} />
-            <Route path="dashboard" element={<AdminDashboard />} />
-            <Route path="courses" element={<AdminCourses />} />
-            <Route path="revenue" element={<AdminRevenue />} />
-            <Route path="users" element={<AdminUsers />} />
-            <Route path="banners" element={<BannerManager />} />
+          <Route element={<RequireUser role="ROLE_ADMIN" />}>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="dashboard" element={<AdminDashboard />} />
+              <Route path="courses" element={<AdminCourses />} />
+              <Route path="revenue" element={<AdminRevenue />} />
+              <Route path="users" element={<AdminUsers />} />
+              <Route path="banners" element={<BannerManager />} />
+            </Route>
           </Route>
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

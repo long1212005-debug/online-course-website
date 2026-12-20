@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import axiosClient from "../../api/axiosClient";
 import { useAuth } from "../../context/AuthContext";
 
@@ -17,7 +17,7 @@ const TeacherWallet = () => {
       currency: "VND",
     }).format(amount || 0);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!user?.id) return;
     try {
       setLoading(true);
@@ -42,14 +42,14 @@ const TeacherWallet = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.id]);
 
   useEffect(() => {
     // Chỉ fetch khi user đã load xong và có ID
     if (user?.id) {
       fetchData();
     }
-  }, [user]);
+  }, [user?.id, fetchData]);
 
   const handleWithdraw = async (e) => {
     e.preventDefault();

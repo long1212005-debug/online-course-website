@@ -1,3 +1,4 @@
+import { mediaUrl } from "../../api/media";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axiosClient from "../../api/axiosClient";
@@ -28,9 +29,6 @@ const TeacherDashboard = () => {
     // Kiểm tra xem user đã load chưa trước khi fetch
     if (user) {
       fetchCourses();
-    } else if (!user && !isLoading) {
-      // Nếu không có user (chưa đăng nhập hoặc là student/admin)
-      // Có thể thêm logic redirect hoặc thông báo lỗi
     }
   }, [user]); // Re-fetch khi user thay đổi (đăng nhập)
 
@@ -240,7 +238,7 @@ const TeacherDashboard = () => {
                       <img
                         src={
                           course.imageUrl
-                            ? `http://localhost:8080${course.imageUrl}`
+                            ? mediaUrl(course.imageUrl)
                             : "https://via.placeholder.com/150?text=No+Image"
                         }
                         className="w-20 h-14 object-cover rounded-md border border-gray-200 flex-shrink-0"

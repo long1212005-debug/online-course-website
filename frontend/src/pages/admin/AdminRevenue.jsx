@@ -32,6 +32,40 @@ ChartJS.register(
   Filler
 );
 
+// --- HÀM XỬ LÝ DỮ LIỆU CHO BIỂU ĐỒ ---
+const processChartData = (transactions) => {
+  const dailyMap = {};
+  let totalAdmin = 0;
+  let totalTeacher = 0;
+
+  transactions.forEach((t) => {
+    const amount = Number(t.totalAmount || 0);
+
+    // 1. Tính tổng chia sẻ (40% Admin - 60% Giáo viên)
+    totalAdmin += amount * 0.4;
+    totalTeacher += amount * 0.6;
+
+    // 2. Gom nhóm theo ngày (dd/mm)
+    const date = new Date(t.createdAt).toLocaleDateString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+    });
+
+    if (dailyMap[date]) {
+      dailyMap[date] += amount;
+    } else {
+      dailyMap[date] = amount;
+    }
+  });
+
+  return {
+    dailyLabels: Object.keys(dailyMap),
+    dailyValues: Object.values(dailyMap),
+    adminTotal: totalAdmin,
+    teacherTotal: totalTeacher,
+  };
+};
+
 const AdminRevenue = () => {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -45,66 +79,33 @@ const AdminRevenue = () => {
   });
 
   useEffect(() => {
+
+    const fetchRevenueData = async () => {
+      try {
+        const res = await axiosClient.get("/payments/history");
+        const data = Array.isArray(res.data?.data)
+          ? res.data.data
+          : Array.isArray(res.data)
+          ? res.data
+          : [];
+
+        // Sắp xếp giao dịch theo ngày cũ nhất -> mới nhất để vẽ biểu đồ line
+        const sortedData = [...data].sort(
+          (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
+        );
+
+        setTransactions([...sortedData].reverse()); // Đảo ngược lại để hiển thị table (Mới nhất lên đầu)
+
+        setChartData(processChartData(sortedData));
+      } catch (err) {
+        console.error("Lỗi tải doanh thu:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchRevenueData();
   }, []);
-
-  const fetchRevenueData = async () => {
-    try {
-      const res = await axiosClient.get("/payments/history");
-      const data = Array.isArray(res.data?.data)
-        ? res.data.data
-        : Array.isArray(res.data)
-        ? res.data
-        : [];
-
-      // Sắp xếp giao dịch theo ngày cũ nhất -> mới nhất để vẽ biểu đồ line
-      const sortedData = [...data].sort(
-        (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
-      );
-
-      setTransactions([...sortedData].reverse()); // Đảo ngược lại để hiển thị table (Mới nhất lên đầu)
-
-      processChartData(sortedData);
-    } catch (err) {
-      console.error("Lỗi tải doanh thu:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // --- HÀM XỬ LÝ DỮ LIỆU CHO BIỂU ĐỒ ---
-  const processChartData = (transactions) => {
-    const dailyMap = {};
-    let totalAdmin = 0;
-    let totalTeacher = 0;
-
-    transactions.forEach((t) => {
-      const amount = Number(t.totalAmount || 0);
-
-      // 1. Tính tổng chia sẻ (40% Admin - 60% Giáo viên)
-      totalAdmin += amount * 0.4;
-      totalTeacher += amount * 0.6;
-
-      // 2. Gom nhóm theo ngày (dd/mm)
-      const date = new Date(t.createdAt).toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-      });
-
-      if (dailyMap[date]) {
-        dailyMap[date] += amount;
-      } else {
-        dailyMap[date] = amount;
-      }
-    });
-
-    setChartData({
-      dailyLabels: Object.keys(dailyMap),
-      dailyValues: Object.values(dailyMap),
-      adminTotal: totalAdmin,
-      teacherTotal: totalTeacher,
-    });
-  };
 
   // Helper format tiền tệ
   const formatCurrency = (amount) => {

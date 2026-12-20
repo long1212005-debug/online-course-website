@@ -1,5 +1,6 @@
 package com.soa.course_service.service;
 
+import org.springframework.transaction.event.TransactionalEventListener;
 import com.soa.course_service.config.UploadStorage;
 import com.soa.course_service.entity.Video;
 import com.soa.course_service.repository.VideoRepository;
@@ -7,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -23,8 +23,14 @@ public class HlsService {
     private final VideoRepository videoRepository;
     private final UploadStorage uploadStorage;
 
+    public record Upload(Long videoId, Path inputFilePath, String fileNameWithoutExt) {}
+
     @Async
-    public void processVideoAsync(Long videoId, Path inputFilePath, String fileNameWithoutExt) {
+    @TransactionalEventListener(fallbackExecution = true)
+    public void processVideoAsync(Upload upload) {
+        Long videoId = upload.videoId();
+        Path inputFilePath = upload.inputFilePath();
+        String fileNameWithoutExt = upload.fileNameWithoutExt();
         log.info(">>> BẮT ĐẦU XỬ LÝ VIDEO NGẦM ID: {}", videoId);
 
         try {

@@ -1,8 +1,10 @@
 package com.soa.course_service.controller;
 
+import org.springframework.beans.factory.annotation.Value;
 import com.soa.course_service.dto.*;
 import com.soa.course_service.service.CourseService;
 import com.soa.course_service.security.UserPrincipal;
+import com.soa.course_service.security.CourseAccess;
 import com.soa.course_service.repository.CourseRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -26,6 +28,10 @@ public class CourseController {
     private final CourseService courseService;
     private final CourseRepository courseRepository;
 
+    private final CourseAccess access;
+    @Value("${INTERNAL_SECRET}")
+    private String internalSecret;
+
     // --- 1. API PUBLIC/TEACHER ---
 
     @GetMapping
@@ -35,29 +41,41 @@ public class CourseController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<CourseResponseDTO> getById(@PathVariable Long id) {
-        return ResponseEntity.ok(courseService.getCourseById(id));
+    public ResponseEntity<CourseResponseDTO> getById(@PathVariable Long id, Authentication auth) {
+        CourseResponseDTO course = courseService.getCourseById(id);
+        if (!"APPROVED".equals(course.getStatus()) && !access.canManage(course, auth)) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(course);
+    }
+
+
+    record LessonOutline(Long id, String title, String type) {}
+    record SectionOutline(Long id, String title, List<LessonOutline> lessons) {}
+
+    @GetMapping("/{id}/syllabus")
+    public ResponseEntity<List<SectionOutline>> syllabus(@PathVariable Long id, Authentication auth) {
+        CourseResponseDTO course = courseService.getCourseById(id);
+        if (!"APPROVED".equals(course.getStatus()) && !access.canManage(course, auth)) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(courseService.getCourseContent(id, null).stream().map(s ->
+                new SectionOutline(s.getId(), s.getTitle(), s.getLessons().stream().map(l ->
+                        new LessonOutline(l.getId(), l.getTitle(), l.getType())).toList())).toList());
     }
 
     @GetMapping("/{id}/content")
-    public ResponseEntity<List<SectionDTO>> getContent(@PathVariable Long id, Authentication authentication) {
-        Long userId = null;
-        // Nếu user đã đăng nhập, lấy ID để check tiến độ
-        if (authentication != null && authentication.getPrincipal() instanceof UserPrincipal) {
-            UserPrincipal user = (UserPrincipal) authentication.getPrincipal();
-            userId = user.getId();
-        }
-
-        return ResponseEntity.ok(courseService.getCourseContent(id, userId));
+    public ResponseEntity<List<SectionDTO>> getContent(@PathVariable Long id, Authentication auth,
+            @RequestHeader("Authorization") String authorization) {
+        access.requireCourse(id, auth, authorization);
+        return ResponseEntity.ok(courseService.getCourseContent(id, ((UserPrincipal) auth.getPrincipal()).getId()));
     }
 
     // 2. Thêm API đánh dấu hoàn thành video (User gọi khi xem xong)
     @PostMapping("/progress/video/{videoId}")
-    public ResponseEntity<String> markVideoCompleted(@PathVariable Long videoId, Authentication authentication) {
+    public ResponseEntity<String> markVideoCompleted(@PathVariable Long videoId, Authentication authentication,
+            @RequestHeader("Authorization") String authorization) {
         if (authentication == null) {
             return ResponseEntity.status(401).body("Unauthorized");
         }
         UserPrincipal user = (UserPrincipal) authentication.getPrincipal();
+        access.requireVideo(videoId, authentication, authorization);
         courseService.markVideoAsCompleted(videoId, user.getId());
 
         return ResponseEntity.ok("Đã lưu tiến độ học tập!");
@@ -176,7 +194,8 @@ public class CourseController {
     }
 
     @PutMapping("/{id}/increment-student")
-    public ResponseEntity<Void> incrementStudentCount(@PathVariable Long id) {
+    public ResponseEntity<Void> incrementStudentCount(@PathVariable Long id, @RequestHeader(value = "X-Internal-Secret", required = false) String secret) {
+        if (!internalSecret.equals(secret)) return ResponseEntity.status(403).build();
         courseService.increaseStudentCount(id);
         return ResponseEntity.ok().build();
     }

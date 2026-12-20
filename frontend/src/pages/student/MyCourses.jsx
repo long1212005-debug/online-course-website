@@ -1,8 +1,10 @@
+import { mediaUrl } from "../../api/media";
 import { useEffect, useState } from "react";
 import axiosClient from "../../api/axiosClient";
 import { Link } from "react-router-dom";
 
 const MyCourses = () => {
+  const [status, setStatus] = useState("loading");
   const [enrollments, setEnrollments] = useState([]);
 
   useEffect(() => {
@@ -15,15 +17,16 @@ const MyCourses = () => {
           ? res.data
           : [];
         setEnrollments(myCourses);
+        setStatus("ready");
       })
-      .catch((err) => console.error(err));
+      .catch(() => setStatus("error"));
   }, []);
 
   // Hàm xử lý đường dẫn ảnh
   const getImageUrl = (url) => {
     if (!url) return null;
     // Nếu ảnh đã có http (ảnh online) thì giữ nguyên, nếu không thì nối với cổng Gateway 8080
-    return url.startsWith("http") ? url : `http://localhost:8080${url}`;
+    return url.startsWith("http") ? url : mediaUrl(url);
   };
 
   return (
@@ -55,13 +58,13 @@ const MyCourses = () => {
                   />
                   {/* Fallback: Nếu ảnh lỗi thì hiện chữ cái (ẩn mặc định) */}
                   <div className="hidden h-full w-full bg-gray-200 items-center justify-center text-gray-500 font-bold text-xl">
-                    {item.courseTitle.charAt(0).toUpperCase()}
+                    {(item.courseTitle || "").charAt(0).toUpperCase()}
                   </div>
                 </div>
               ) : (
                 // Nếu không có imageUrl thì hiện chữ cái mặc định
                 <div className="h-32 bg-gradient-to-r from-purple-500 to-indigo-500 flex items-center justify-center text-white font-bold text-xl">
-                  {item.courseTitle.charAt(0).toUpperCase()}
+                  {(item.courseTitle || "").charAt(0).toUpperCase()}
                 </div>
               )}
               {/* -------------------------- */}
@@ -74,22 +77,16 @@ const MyCourses = () => {
                   Đã đăng ký: {new Date(item.enrolledAt).toLocaleDateString()}
                 </p>
 
-                <div className="w-full bg-gray-200 rounded-full h-2 mt-4">
-                  <div
-                    className="bg-purple-600 h-2 rounded-full"
-                    style={{ width: "30%" }}
-                  ></div>
-                </div>
-                <p className="text-xs text-right text-gray-500 mt-1">
-                  30% hoàn thành
-                </p>
+                <span className="mt-3 inline-block text-emerald-800">Vào học →</span>
               </div>
             </div>
           </Link>
         ))}
       </div>
 
-      {enrollments.length === 0 && (
+      {status === "loading" && <p role="status">Đang tải khóa học…</p>}
+      {status === "error" && <p role="alert">Chưa tải được danh sách khóa học. Vui lòng tải lại trang.</p>}
+      {status === "ready" && enrollments.length === 0 && (
         <div className="text-center py-20">
           <p className="text-gray-500 text-lg">
             Bạn chưa đăng ký khóa học nào.

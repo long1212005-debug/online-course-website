@@ -19,8 +19,6 @@ const BASE_URL = __ENV.BASE_URL || "http://localhost:8080";
 
 // --- Dữ liệu mẫu phục vụ kiểm thử luồng thanh toán ---
 const COURSE_ID = Number(__ENV.COURSE_ID || 1);
-const TEACHER_ID = Number(__ENV.TEACHER_ID || 1);
-const TEACHER_EMAIL = __ENV.TEACHER_EMAIL || "teacher.loadtest@example.com";
 
 // --- Profile kiểm thử (chọn kịch bản tải qua biến môi trường TEST_PROFILE) ---
 const TEST_PROFILE = (__ENV.TEST_PROFILE || "default").toLowerCase();
@@ -36,7 +34,7 @@ const INCLUDE_AUTH_APIS =
   (__ENV.INCLUDE_AUTH_APIS || "true").toLowerCase() === "true";
 
 const INCLUDE_PAYMENT_CREATE =
-  (__ENV.INCLUDE_PAYMENT_CREATE || "true").toLowerCase() === "true";
+  (__ENV.INCLUDE_PAYMENT_CREATE || "false").toLowerCase() === "true";
 
 // Thời gian nghỉ giữa các iteration của mỗi Virtual User (giây)
 const SLEEP_SECONDS = Number(__ENV.SLEEP_SECONDS || 1);
@@ -423,13 +421,7 @@ export default function (data) {
   // --- Nhóm 3: Kiểm thử API tạo URL thanh toán VNPay (Payment Service) ---
   if (INCLUDE_PAYMENT_CREATE) {
     group("payment create URL API", () => {
-      const query =
-        `amount=100000` +
-        `&courseId=${COURSE_ID}` +
-        `&courseTitle=${encodeURIComponent("Load Test Course")}` +
-        `&email=${encodeURIComponent(data.studentEmail)}` +
-        `&teacherEmail=${encodeURIComponent(TEACHER_EMAIL)}` +
-        `&teacherId=${TEACHER_ID}`;
+      const query = `courseId=${COURSE_ID}`;
 
       // 3.1 Khởi tạo yêu cầu thanh toán
       const paymentRes = http.get(
@@ -449,13 +441,7 @@ export default function (data) {
   // --- Nhóm 4: Mô phỏng ghi nhận thanh toán thành công (Test Mode) ---
   if (RUN_PAYMENT_WRITE_TEST) {
     group("payment write simulation API", () => {
-      const body =
-        `amount=100000` +
-        `&courseId=${COURSE_ID}` +
-        `&courseTitle=${encodeURIComponent("Load Test Course")}` +
-        `&email=${encodeURIComponent(data.studentEmail)}` +
-        `&teacherEmail=${encodeURIComponent(TEACHER_EMAIL)}` +
-        `&teacherId=${TEACHER_ID}`;
+      const body = `courseId=${COURSE_ID}`;
 
       const writeRes = http.post(
         `${BASE_URL}/api/v1/payments/test/success?${body}`,

@@ -1,25 +1,8 @@
+import { mediaUrl } from "../../api/media";
 import React, { useEffect, useState, useMemo } from "react"; // Thêm useMemo
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import axiosClient from "../../api/axiosClient";
 import VideoPlayer from "../../components/VideoPlayer";
-
-// Mock data cho đánh giá
-const MOCK_REVIEWS = [
-  {
-    id: 1,
-    user: "Nguyễn Văn A",
-    rating: 5,
-    comment: "Khóa học rất tuyệt vời, dễ hiểu!",
-    date: "2 ngày trước",
-  },
-  {
-    id: 2,
-    user: "Trần Thị B",
-    rating: 4,
-    comment: "Giảng viên nhiệt tình, nhưng âm thanh hơi nhỏ.",
-    date: "1 tuần trước",
-  },
-];
 
 const CourseLearningPage = () => {
   const { id } = useParams();
@@ -28,13 +11,13 @@ const CourseLearningPage = () => {
   // --- STATE ---
   const [sections, setSections] = useState([]);
   const [currentLesson, setCurrentLesson] = useState(null);
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [expandedSections, setExpandedSections] = useState({});
 
   // Tabs
   const [activeTab, setActiveTab] = useState("description");
   const [exercises, setExercises] = useState([]);
-  const [reviews, setReviews] = useState(MOCK_REVIEWS);
 
   // --- 🔥 TÍNH TOÁN TIẾN ĐỘ (LOGIC MỚI) ---
   const { totalLessons, completedLessons, progressPercent } = useMemo(() => {
@@ -43,9 +26,9 @@ const CourseLearningPage = () => {
 
     sections.forEach((section) => {
       if (section.lessons) {
-        total += section.lessons.length;
+        total += section.lessons.filter((lesson) => lesson.type === "video").length;
         // Kiểm tra lesson.completed (được trả về từ Backend)
-        completed += section.lessons.filter((l) => l.completed).length;
+        completed += section.lessons.filter((l) => l.type === "video" && l.completed).length;
       }
     });
 
@@ -76,7 +59,7 @@ const CourseLearningPage = () => {
         res.data.forEach((sec) => (defaultExpanded[sec.id] = true));
         setExpandedSections(defaultExpanded);
       } catch (error) {
-        console.error("Lỗi tải bài học:", error);
+        setError(error.response?.status === 403 ? "Bạn cần ghi danh để học khóa này." : "Chưa tải được nội dung khóa học.");
       } finally {
         setLoading(false);
       }
@@ -115,7 +98,7 @@ const CourseLearningPage = () => {
         prevSections.map((sec) => ({
           ...sec,
           lessons: sec.lessons.map((lesson) => {
-            if (lesson.id === currentLesson.id) {
+            if (lesson.type === "video" && lesson.id === currentLesson.id) {
               return { ...lesson, completed: true }; // Đánh dấu đã học
             }
             return lesson;
@@ -143,6 +126,8 @@ const CourseLearningPage = () => {
     }));
   };
 
+  if (error) return <div className="catalog-shell catalog-state"><p role="alert">{error}</p><Link to={`/course/${id}`}>Về thông tin khóa học</Link></div>;
+
   if (loading)
     return (
       <div className="h-screen flex items-center justify-center bg-gray-900">
@@ -156,7 +141,7 @@ const CourseLearningPage = () => {
     );
 
   return (
-    <div className="flex flex-col h-screen bg-gray-100 font-sans overflow-hidden">
+    <div className="flex flex-col min-h-screen lg:h-screen bg-gray-100 font-sans lg:overflow-hidden">
       {/* --- HEADER --- */}
       <header className="h-16 bg-gray-900 text-white flex items-center justify-between px-6 shadow-md z-30 flex-shrink-0">
         <div className="flex items-center gap-4">
@@ -201,17 +186,17 @@ const CourseLearningPage = () => {
       </header>
 
       {/* --- BODY --- */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-col lg:flex-row flex-1 lg:overflow-hidden">
         {/* --- MAIN CONTENT (TRÁI) --- */}
-        <div className="flex-1 overflow-y-auto bg-gray-50 scrollbar-thin scrollbar-thumb-gray-300">
+        <div className="min-w-0 flex-1 lg:overflow-y-auto bg-gray-50 scrollbar-thin scrollbar-thumb-gray-300">
           <div className="w-full bg-black shadow-2xl">
             <div className="aspect-video w-full max-w-[1200px] mx-auto bg-black">
-              {currentLesson && (
+              {currentLesson?.videoUrl ? (
                 <VideoPlayer
-                  src={`http://localhost:8080${currentLesson.videoUrl}`}
+                  src={mediaUrl(currentLesson.videoUrl)}
                   onEnded={handleVideoEnded}
                 />
-              )}
+              ) : <div className="grid h-full place-items-center text-white">{currentLesson ? "Video chưa sẵn sàng." : "Khóa học chưa có video."}</div>}
             </div>
           </div>
 
@@ -221,8 +206,6 @@ const CourseLearningPage = () => {
               {[
                 { id: "description", label: "Tổng quan" },
                 { id: "exercises", label: `Bài tập (${exercises.length})` },
-                { id: "qa", label: "Hỏi đáp" },
-                { id: "reviews", label: "Đánh giá" },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -280,9 +263,7 @@ const CourseLearningPage = () => {
                               {ex.description}
                             </p>
                           </div>
-                          <button className="flex-shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition shadow-sm hover:shadow">
-                            Làm bài
-                          </button>
+                          {ex.questionUrl && <a className="ink-button" href={mediaUrl(ex.questionUrl)} target="_blank" rel="noreferrer">Mở đề bài</a>}
                         </div>
                       </div>
                     ))
@@ -296,53 +277,14 @@ const CourseLearningPage = () => {
                 </div>
               )}
 
-              {/* 3. HỎI ĐÁP */}
-              {activeTab === "qa" && (
-                <div className="animate-fadeIn">
-                  <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
-                    <h3 className="text-lg font-bold text-gray-900 mb-2">
-                      Thảo luận cùng Giảng viên & Học viên
-                    </h3>
-                    <button className="bg-white border border-gray-300 text-gray-700 px-6 py-2.5 rounded-lg hover:bg-gray-50 font-medium transition shadow-sm">
-                      Đặt câu hỏi mới
-                    </button>
-                  </div>
-                </div>
-              )}
 
-              {/* 4. ĐÁNH GIÁ */}
-              {activeTab === "reviews" && (
-                <div className="animate-fadeIn">
-                  <div className="space-y-4">
-                    {reviews.map((review) => (
-                      <div
-                        key={review.id}
-                        className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm"
-                      >
-                        <div className="flex justify-between items-start mb-2">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-indigo-500 rounded-full flex items-center justify-center text-white font-bold text-sm">
-                              {review.user.charAt(0)}
-                            </div>
-                            <div className="font-bold text-gray-900 text-sm">
-                              {review.user}
-                            </div>
-                          </div>
-                        </div>
-                        <p className="text-gray-600 text-sm pl-13">
-                          {review.comment}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+
             </div>
           </div>
         </div>
 
         {/* --- SIDEBAR (PHẢI) - COURSE CONTENT --- */}
-        <div className="w-96 bg-white border-l border-gray-200 flex flex-col shadow-xl z-20 flex-shrink-0">
+        <div className="w-full lg:w-96 bg-white border-l border-gray-200 flex flex-col shadow-xl z-20 flex-shrink-0">
           <div className="p-5 border-b border-gray-200 flex justify-between items-center bg-gray-50">
             <h3 className="font-bold text-gray-800">Nội dung khóa học</h3>
             {/* 🔥 SỬA: HIỂN THỊ SỐ BÀI ĐÃ HỌC THẬT */}
@@ -400,7 +342,7 @@ const CourseLearningPage = () => {
                         lesson.completed || lesson.isCompleted; // Lấy trạng thái thật
 
                       return (
-                        <li key={lesson.id} className="relative group">
+                        <li key={`${lesson.type}-${lesson.id}`} className="relative group">
                           <div
                             onClick={() => handleSelectLesson(lesson)}
                             className={`w-full px-5 py-3 flex gap-3 text-left cursor-pointer transition-colors border-l-4 ${
