@@ -6,6 +6,7 @@ import com.soa.course_service.entity.Course;
 import com.soa.course_service.entity.Video;
 import com.soa.course_service.repository.CourseRepository;
 import com.soa.course_service.repository.VideoRepository;
+import com.soa.course_service.security.MediaLinks;
 import com.soa.course_service.service.HlsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.IOException;
@@ -33,7 +35,9 @@ class VideoServiceImplTest {
     @Mock
     private CourseRepository courseRepository;
     @Mock
-    private HlsService hlsService;
+    private ApplicationEventPublisher events;
+    @Mock
+    private MediaLinks mediaLinks;
 
     @TempDir
     Path tempDir;
@@ -43,7 +47,8 @@ class VideoServiceImplTest {
     @BeforeEach
     void setUp() {
         UploadStorage storage = new UploadStorage(tempDir.toString());
-        videoService = new VideoServiceImpl(videoRepository, courseRepository, hlsService, storage);
+        lenient().when(mediaLinks.sign(any())).thenAnswer(inv -> inv.getArgument(0));
+        videoService = new VideoServiceImpl(videoRepository, courseRepository, events, storage, mediaLinks);
     }
 
     private Course courseOf(Long id, String email) {
@@ -74,7 +79,7 @@ class VideoServiceImplTest {
         assertEquals(180, res.getDurationInSeconds());
         assertEquals(1, course.getSections().size());
         assertEquals("Chương 1", course.getSections().get(0).getTitle());
-        verify(hlsService).processVideoAsync(eq(50L), any(Path.class), anyString());
+        verify(events).publishEvent(any(HlsService.Upload.class));
     }
 
     @Test

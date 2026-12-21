@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import LoginPage from "./LoginPage";
-import { AuthProvider } from "../context/AuthContext";
+import { AuthProvider } from "../context/AuthProvider";
 import axiosClient from "../api/axiosClient";
 
 const mockNavigate = vi.fn();

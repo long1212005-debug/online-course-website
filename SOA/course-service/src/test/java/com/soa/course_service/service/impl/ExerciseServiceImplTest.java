@@ -7,6 +7,7 @@ import com.soa.course_service.entity.*;
 import com.soa.course_service.repository.ExerciseRepository;
 import com.soa.course_service.repository.SubmissionRepository;
 import com.soa.course_service.repository.VideoRepository;
+import com.soa.course_service.security.MediaLinks;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,6 +34,8 @@ class ExerciseServiceImplTest {
     @Mock
     private VideoRepository videoRepository;
     @Mock
+    private MediaLinks mediaLinks;
+    @Mock
     private SubmissionRepository submissionRepository;
 
     @TempDir
@@ -43,7 +46,9 @@ class ExerciseServiceImplTest {
     @BeforeEach
     void setUp() {
         UploadStorage storage = new UploadStorage(tempDir.toString());
-        exerciseService = new ExerciseServiceImpl(exerciseRepository, videoRepository, storage, submissionRepository);
+        lenient().when(mediaLinks.sign(any())).thenAnswer(inv -> inv.getArgument(0));
+        exerciseService = new ExerciseServiceImpl(
+                exerciseRepository, videoRepository, storage, mediaLinks, submissionRepository);
     }
 
     @Test

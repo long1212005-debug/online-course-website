@@ -6,6 +6,8 @@ import com.soa.course_service.entity.*;
 import com.soa.course_service.repository.CourseRepository;
 import com.soa.course_service.repository.UserLessonProgressRepository;
 import com.soa.course_service.repository.VideoRepository;
+import com.soa.course_service.security.MediaLinks;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,9 +34,13 @@ class CourseServiceImplTest {
     @Mock
     private CourseRepository courseRepository;
     @Mock
+    private EntityManager entityManager;
+    @Mock
     private VideoRepository videoRepository;
     @Mock
     private UserLessonProgressRepository progressRepository;
+    @Mock
+    private MediaLinks mediaLinks;
 
     @TempDir
     Path tempDir;
@@ -45,7 +51,9 @@ class CourseServiceImplTest {
     @BeforeEach
     void setUp() {
         uploadStorage = new UploadStorage(tempDir.toString());
-        courseService = new CourseServiceImpl(courseRepository, videoRepository, progressRepository, uploadStorage);
+        lenient().when(mediaLinks.sign(any())).thenAnswer(inv -> inv.getArgument(0));
+        courseService = new CourseServiceImpl(
+                courseRepository, entityManager, videoRepository, progressRepository, uploadStorage, mediaLinks);
     }
 
     private Course sampleCourse(Long id, String teacherEmail) {
@@ -154,7 +162,7 @@ class CourseServiceImplTest {
 
         assertEquals("Section 1", dto.getTitle());
         assertEquals(1, existing.getSections().size());
-        verify(courseRepository).save(existing);
+        verify(entityManager).persist(any(Section.class));
     }
 
     @Test
@@ -231,15 +239,12 @@ class CourseServiceImplTest {
     }
 
     @Test
-    void increaseStudentCount_incrementsNullOrExistingCount() {
-        Course course = sampleCourse(1L, "t@test.com");
-        course.setStudentCount(null);
-        when(courseRepository.findById(1L)).thenReturn(Optional.of(course));
+    void increaseStudentCount_updatesOrThrowsWhenNotFound() {
+        when(courseRepository.incrementStudentCount(1L)).thenReturn(1);
+        assertDoesNotThrow(() -> courseService.increaseStudentCount(1L));
 
-        courseService.increaseStudentCount(1L);
-        assertEquals(1, course.getStudentCount());
-
-        courseService.increaseStudentCount(1L);
-        assertEquals(2, course.getStudentCount());
+        when(courseRepository.incrementStudentCount(99L)).thenReturn(0);
+        assertThrows(com.soa.course_service.exception.ResourceNotFoundException.class,
+                () -> courseService.increaseStudentCount(99L));
     }
 }

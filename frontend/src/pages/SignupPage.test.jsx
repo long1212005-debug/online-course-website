@@ -98,7 +98,10 @@ describe("SignupPage", () => {
           password: "password123",
         })
       );
-      expect(mockNavigate).toHaveBeenCalledWith("/login");
+      expect(mockNavigate).toHaveBeenCalledWith(
+        "/login",
+        expect.objectContaining({ state: expect.objectContaining({ registered: true }) })
+      );
     });
   });
 });

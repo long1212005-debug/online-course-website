@@ -1,5 +1,6 @@
 package com.soa.enrollment_service.util;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
@@ -24,7 +25,7 @@ class JwtUtilsTest {
     }
 
     @Test
-    void validToken_validatesAndParsesClaims() {
+    void claims_validToken_parsesSubjectAndRoles() {
         String token = Jwts.builder()
                 .setSubject("student@test.com")
                 .claim("roles", List.of("ROLE_STUDENT"))
@@ -33,13 +34,14 @@ class JwtUtilsTest {
                 .signWith(Keys.hmacShaKeyFor(SECRET.getBytes()), SignatureAlgorithm.HS256)
                 .compact();
 
-        assertTrue(jwtUtils.validateJwtToken(token));
-        assertEquals("student@test.com", jwtUtils.getEmailFromJwtToken(token));
-        assertEquals(List.of("ROLE_STUDENT"), jwtUtils.getRolesFromJwtToken(token));
+        Claims claims = jwtUtils.claims(token);
+
+        assertEquals("student@test.com", claims.getSubject());
+        assertEquals(List.of("ROLE_STUDENT"), claims.get("roles", List.class));
     }
 
     @Test
-    void invalidToken_returnsFalse() {
-        assertFalse(jwtUtils.validateJwtToken("corrupted.token"));
+    void claims_invalidToken_throwsException() {
+        assertThrows(Exception.class, () -> jwtUtils.claims("corrupted.token"));
     }
 }

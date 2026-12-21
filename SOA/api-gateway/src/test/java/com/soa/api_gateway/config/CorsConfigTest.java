@@ -10,7 +10,7 @@ class CorsConfigTest {
     @Test
     void corsWebFilter_createsConfiguredBean() {
         CorsConfig corsConfig = new CorsConfig();
-        CorsWebFilter filter = corsConfig.corsWebFilter();
+        CorsWebFilter filter = corsConfig.corsWebFilter("http://localhost:3000");
         assertNotNull(filter);
     }
 }

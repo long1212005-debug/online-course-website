@@ -2,12 +2,14 @@ package com.soa.enrollment_service.controller;
 
 import com.soa.enrollment_service.dto.InternalEnrollRequest;
 import com.soa.enrollment_service.service.EnrollmentService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -21,6 +23,11 @@ class InternalEnrollmentControllerTest {
 
     @InjectMocks
     private InternalEnrollmentController controller;
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(controller, "internalSecret", "Ba0MatN0iBo_123456");
+    }
 
     @Test
     void enrollInternal_missingOrInvalidSecret_throws403Forbidden() {
@@ -41,6 +48,8 @@ class InternalEnrollmentControllerTest {
     @Test
     void enrollInternal_validSecret_invokesEnrollmentService() {
         InternalEnrollRequest req = new InternalEnrollRequest();
+        req.setStudentId(15L);
+        req.setAmount(199000.0);
         req.setCourseId(9L);
         req.setCourseTitle("Microservices");
         req.setStudentEmail("buyer@test.com");
@@ -49,6 +58,7 @@ class InternalEnrollmentControllerTest {
 
         controller.enrollInternal(req, "Ba0MatN0iBo_123456");
 
-        verify(enrollmentService).createEnrollment(0L, "buyer@test.com", 9L, 4L, "Microservices", 0.0, "default.png");
+        verify(enrollmentService).createEnrollment(
+                15L, "buyer@test.com", 9L, 4L, "Microservices", 199000.0, "default.png");
     }
 }

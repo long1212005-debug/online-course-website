@@ -4,8 +4,10 @@ import com.soa.course_service.dto.CourseResponseDTO;
 import com.soa.course_service.dto.SectionDTO;
 import com.soa.course_service.entity.Course;
 import com.soa.course_service.repository.CourseRepository;
+import com.soa.course_service.security.CourseAccess;
 import com.soa.course_service.security.UserPrincipal;
 import com.soa.course_service.service.CourseService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -14,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -32,10 +35,17 @@ class CourseControllerTest {
     @Mock
     private CourseRepository courseRepository;
     @Mock
+    private CourseAccess access;
+    @Mock
     private Authentication authentication;
 
     @InjectMocks
     private CourseController courseController;
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(courseController, "internalSecret", "test-internal-secret");
+    }
 
     @Test
     void getAll_returnsApprovedCourses() {
@@ -50,31 +60,33 @@ class CourseControllerTest {
     }
 
     @Test
-    void getContent_withAuthenticatedUser_passesUserId() {
+    void getContent_withAuthenticatedUser_checksAccessAndPassesUserId() {
         UserPrincipal principal = new UserPrincipal(15L, "student@test.com", List.of());
         when(authentication.getPrincipal()).thenReturn(principal);
         when(courseService.getCourseContent(1L, 15L)).thenReturn(List.of(new SectionDTO()));
 
-        ResponseEntity<List<SectionDTO>> res = courseController.getContent(1L, authentication);
+        ResponseEntity<List<SectionDTO>> res = courseController.getContent(1L, authentication, "Bearer tok");
 
         assertEquals(HttpStatus.OK, res.getStatusCode());
+        verify(access).requireCourse(1L, authentication, "Bearer tok");
         verify(courseService).getCourseContent(1L, 15L);
     }
 
     @Test
     void markVideoCompleted_unauthenticated_returns401() {
-        ResponseEntity<String> res = courseController.markVideoCompleted(10L, null);
+        ResponseEntity<String> res = courseController.markVideoCompleted(10L, null, "Bearer tok");
         assertEquals(HttpStatus.UNAUTHORIZED, res.getStatusCode());
     }
 
     @Test
-    void markVideoCompleted_authenticated_callsService() {
+    void markVideoCompleted_authenticated_checksVideoAccessAndCallsService() {
         UserPrincipal principal = new UserPrincipal(15L, "student@test.com", List.of());
         when(authentication.getPrincipal()).thenReturn(principal);
 
-        ResponseEntity<String> res = courseController.markVideoCompleted(10L, authentication);
+        ResponseEntity<String> res = courseController.markVideoCompleted(10L, authentication, "Bearer tok");
 
         assertEquals(HttpStatus.OK, res.getStatusCode());
+        verify(access).requireVideo(10L, authentication, "Bearer tok");
         verify(courseService).markVideoAsCompleted(10L, 15L);
     }
 
@@ -116,9 +128,9 @@ class CourseControllerTest {
     }
 
     @Test
-    void incrementStudentCount_callsService() {
-        ResponseEntity<Void> res = courseController.incrementStudentCount(5L);
-        assertEquals(HttpStatus.OK, res.getStatusCode());
-        verify(courseService).increaseStudentCount(5L);
+    void incrementStudentCount_validSecret_callsService_invalidSecret_returns403() {
+        assertEquals(HttpStatus.FORBIDDEN, courseController.incrementStudentCount(5L, "wrong").getStatusCode());
+        assertEquals(HttpStatus.OK, courseController.incrementStudentCount(5L, "test-internal-secret").getStatusCode());
+        verify(courseService, times(1)).increaseStudentCount(5L);
     }
 }

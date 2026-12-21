@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { AuthProvider, useAuth } from "./AuthContext";
+import { useAuth } from "./AuthContext";
+import { AuthProvider } from "./AuthProvider";
 
 const TestConsumer = () => {
   const { user, login, logout } = useAuth();

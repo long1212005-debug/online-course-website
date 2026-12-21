@@ -59,9 +59,14 @@ class WalletServiceTest {
     }
 
     @Test
-    void getMyWallet_notFound_throwsRuntimeException() {
+    void getMyWallet_notFound_returnsZeroBalanceDTO() {
         when(walletRepository.findByUserId(99L)).thenReturn(Optional.empty());
-        assertThrows(RuntimeException.class, () -> walletService.getMyWallet(99L));
+
+        WalletDTO dto = walletService.getMyWallet(99L);
+
+        assertNull(dto.getId());
+        assertEquals(BigDecimal.ZERO, dto.getBalance());
+        assertEquals(99L, dto.getUserId());
     }
 
     @Test
@@ -87,7 +92,7 @@ class WalletServiceTest {
     @Test
     void requestWithdrawal_validAmount_deductsBalanceAndCreatesPendingRequest() {
         Wallet w = sampleWallet(1L, 10L, "200000");
-        when(walletRepository.findByUserId(10L)).thenReturn(Optional.of(w));
+        when(walletRepository.findLockedByUserId(10L)).thenReturn(Optional.of(w));
 
         walletService.requestWithdrawal(10L, new BigDecimal("100000"), "VCB 123456");
 
@@ -108,7 +113,7 @@ class WalletServiceTest {
     @Test
     void requestWithdrawal_insufficientBalance_throwsRuntimeException() {
         Wallet w = sampleWallet(1L, 10L, "30000");
-        when(walletRepository.findByUserId(10L)).thenReturn(Optional.of(w));
+        when(walletRepository.findLockedByUserId(10L)).thenReturn(Optional.of(w));
 
         RuntimeException ex = assertThrows(RuntimeException.class,
                 () -> walletService.requestWithdrawal(10L, new BigDecimal("50000"), "VCB"));
@@ -119,7 +124,7 @@ class WalletServiceTest {
     @Test
     void requestWithdrawal_belowMinimum50k_throwsRuntimeException() {
         Wallet w = sampleWallet(1L, 10L, "200000");
-        when(walletRepository.findByUserId(10L)).thenReturn(Optional.of(w));
+        when(walletRepository.findLockedByUserId(10L)).thenReturn(Optional.of(w));
 
         RuntimeException ex = assertThrows(RuntimeException.class,
                 () -> walletService.requestWithdrawal(10L, new BigDecimal("49999"), "VCB"));
@@ -128,16 +133,13 @@ class WalletServiceTest {
     }
 
     @Test
-    void processRevenueShare_noExistingWallet_createsWalletAndCredits60Percent() {
-        when(walletRepository.findByUserId(7L)).thenReturn(Optional.empty());
-        when(walletRepository.save(any(Wallet.class))).thenAnswer(inv -> inv.getArgument(0));
+    void processRevenueShare_credits60PercentAndRecordsIncomeTransaction() {
+        Wallet wallet = sampleWallet(1L, 7L, "60000");
+        when(walletRepository.findByUserId(7L)).thenReturn(Optional.of(wallet));
 
         walletService.processRevenueShare(7L, new BigDecimal("100000"), "Java Pro");
 
-        ArgumentCaptor<Wallet> walletCaptor = ArgumentCaptor.forClass(Wallet.class);
-        verify(walletRepository, times(2)).save(walletCaptor.capture());
-        Wallet finalWallet = walletCaptor.getAllValues().get(1);
-        assertEquals(0, new BigDecimal("60000").compareTo(finalWallet.getBalance()));
+        verify(walletRepository).credit(7L, new BigDecimal("60000.00"));
 
         ArgumentCaptor<WalletTransaction> txCaptor = ArgumentCaptor.forClass(WalletTransaction.class);
         verify(transactionRepository).save(txCaptor.capture());

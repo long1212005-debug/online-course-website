@@ -4,15 +4,16 @@ import com.soa.payment_service.config.VNPayConfig;
 import com.soa.payment_service.dto.ChartDataDTO;
 import com.soa.payment_service.dto.PaymentDTO;
 import com.soa.payment_service.dto.RestResponse;
+import com.soa.payment_service.entity.CheckoutOrder;
 import com.soa.payment_service.entity.TransactionHistory;
 import com.soa.payment_service.repository.TransactionRepository;
-import com.soa.payment_service.service.WalletService;
+import com.soa.payment_service.security.UserPrincipal;
+import com.soa.payment_service.service.CheckoutService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpEntity;
@@ -22,9 +23,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -38,7 +40,7 @@ class PaymentControllerTest {
     @Mock
     private TransactionRepository transactionRepository;
     @Mock
-    private WalletService walletService;
+    private CheckoutService checkoutService;
     @Mock
     private HttpServletRequest request;
     @Mock
@@ -61,46 +63,75 @@ class PaymentControllerTest {
         paymentController = new PaymentController(vnPayConfig, restTemplate);
         ReflectionTestUtils.setField(paymentController, "frontendUrl", "http://localhost:5173");
         ReflectionTestUtils.setField(paymentController, "enrollmentServiceUrl", "http://enrollment-service:8084");
+        ReflectionTestUtils.setField(paymentController, "internalSecret", "internal-sec");
         ReflectionTestUtils.setField(paymentController, "paymentTestModeEnabled", false);
         ReflectionTestUtils.setField(paymentController, "transactionRepository", transactionRepository);
-        ReflectionTestUtils.setField(paymentController, "walletService", walletService);
+        ReflectionTestUtils.setField(paymentController, "checkout", checkoutService);
+    }
+
+    private CheckoutOrder sampleOrder() {
+        CheckoutOrder order = new CheckoutOrder();
+        order.setReference("ORD12345");
+        order.setCourseId(2L);
+        order.setCourseTitle("React");
+        order.setStudentId(10L);
+        order.setStudentEmail("s@test.com");
+        order.setTeacherId(7L);
+        order.setAmount(new BigDecimal("100000"));
+        order.setImageUrl("/react.png");
+        return order;
     }
 
     @Test
-    void createPayment_generatesSignedVnPayUrl() throws Exception {
+    void createPayment_generatesSignedVnPayUrl() {
+        UserPrincipal buyer = UserPrincipal.build(10L, "s@test.com", List.of("ROLE_STUDENT"));
         when(request.getHeader("X-FORWARDED-FOR")).thenReturn("127.0.0.1");
+        when(checkoutService.open(2L, buyer)).thenReturn(sampleOrder());
 
-        ResponseEntity<PaymentDTO> res = paymentController.createPayment(
-                request, 200000L, 1L, "Spring Boot", "s@test.com", "t@test.com", 5L);
+        ResponseEntity<PaymentDTO> res = paymentController.createPayment(request, 2L, buyer);
 
         assertEquals(HttpStatus.OK, res.getStatusCode());
         assertEquals("OK", res.getBody().getStatus());
         String url = res.getBody().getURL();
         assertTrue(url.startsWith(vnPayConfig.vnp_PayUrl + "?"));
-        assertTrue(url.contains("vnp_Amount=20000000"));
+        assertTrue(url.contains("vnp_Amount=10000000"));
         assertTrue(url.contains("vnp_SecureHash="));
     }
 
     @Test
-    void vnpayReturn_failedCode_redirectsToPaymentFailed() throws Exception {
-        paymentController.vnpayReturn("24", "10000000", "TXN1", 1L, "Java", "s@test.com", "t@test.com", 5L, response);
+    void vnpayReturn_invalidSignatureOrFailedCode_redirectsToPaymentFailed() throws Exception {
+        Map<String, String> fields = Map.of(
+                "vnp_ResponseCode", "24",
+                "vnp_TransactionStatus", "24",
+                "vnp_TmnCode", "DEMO_TMN",
+                "vnp_SecureHash", "invalid"
+        );
+
+        paymentController.vnpayReturn(fields, response);
 
         verify(response).sendRedirect("http://localhost:5173/payment-failed?code=vnpay_failed");
-        verify(transactionRepository, never()).save(any());
+        verify(checkoutService, never()).settle(any(), any());
     }
 
     @Test
-    void vnpayReturn_successCode_saves40_60SplitCreditsWalletCallsEnrollmentAndRedirects() throws Exception {
-        paymentController.vnpayReturn("00", "10000000", "TXN99", 2L, "React", "s@test.com", "t@test.com", 7L, response);
+    void vnpayReturn_validSignatureAndSuccessCode_settlesGrantsAccessAndRedirects() throws Exception {
+        Map<String, String> fields = new HashMap<>();
+        fields.put("vnp_TmnCode", "DEMO_TMN");
+        fields.put("vnp_ResponseCode", "00");
+        fields.put("vnp_TransactionStatus", "00");
+        fields.put("vnp_TxnRef", "ORD12345");
+        fields.put("vnp_Amount", "10000000");
 
-        ArgumentCaptor<TransactionHistory> captor = ArgumentCaptor.forClass(TransactionHistory.class);
-        verify(transactionRepository).save(captor.capture());
-        TransactionHistory saved = captor.getValue();
-        assertEquals(0, new BigDecimal("100000").compareTo(saved.getTotalAmount()));
-        assertEquals(0, new BigDecimal("40000").compareTo(saved.getAdminCommission()));
-        assertEquals(0, new BigDecimal("60000").compareTo(saved.getTeacherReceived()));
+        String query = new TreeMap<>(fields).entrySet().stream()
+                .map(e -> e.getKey() + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
+                .collect(Collectors.joining("&"));
+        fields.put("vnp_SecureHash", vnPayConfig.hmacSHA512(vnPayConfig.secretKey, query));
 
-        verify(walletService).processRevenueShare(eq(7L), eq(new BigDecimal("100000")), eq("React"));
+        CheckoutOrder order = sampleOrder();
+        when(checkoutService.settle("ORD12345", new BigDecimal("100000.00"))).thenReturn(order);
+
+        paymentController.vnpayReturn(fields, response);
+
         verify(restTemplate).postForObject(
                 eq("http://enrollment-service:8084/api/v1/enrollments/internal/enroll"),
                 any(HttpEntity.class),
@@ -110,23 +141,30 @@ class PaymentControllerTest {
 
     @Test
     void simulateSuccessfulPayment_whenTestModeDisabled_returns403() {
-        ResponseEntity<RestResponse<Map<String, Object>>> res = paymentController.simulateSuccessfulPayment(
-                new BigDecimal("100000"), 1L, "Java", "s@test.com", "t@test.com", 5L);
+        UserPrincipal buyer = UserPrincipal.build(10L, "s@test.com", List.of("ROLE_STUDENT"));
+        ResponseEntity<RestResponse<Map<String, Object>>> res =
+                paymentController.simulateSuccessfulPayment(2L, buyer);
 
         assertEquals(HttpStatus.FORBIDDEN, res.getStatusCode());
-        verify(transactionRepository, never()).save(any());
+        verify(checkoutService, never()).open(any(), any());
     }
 
     @Test
-    void simulateSuccessfulPayment_whenTestModeEnabled_returns200AndProcessesPayment() {
+    void simulateSuccessfulPayment_whenTestModeEnabled_returns200() {
         ReflectionTestUtils.setField(paymentController, "paymentTestModeEnabled", true);
+        UserPrincipal buyer = UserPrincipal.build(10L, "s@test.com", List.of("ROLE_STUDENT"));
+        CheckoutOrder order = sampleOrder();
+        when(checkoutService.open(2L, buyer)).thenReturn(order);
 
-        ResponseEntity<RestResponse<Map<String, Object>>> res = paymentController.simulateSuccessfulPayment(
-                new BigDecimal("100000"), 1L, "Java", "s@test.com", "t@test.com", 5L);
+        ResponseEntity<RestResponse<Map<String, Object>>> res =
+                paymentController.simulateSuccessfulPayment(2L, buyer);
 
         assertEquals(HttpStatus.OK, res.getStatusCode());
-        verify(transactionRepository).save(any(TransactionHistory.class));
-        verify(walletService).processRevenueShare(eq(5L), eq(new BigDecimal("100000")), eq("Java"));
+        verify(checkoutService).settle("ORD12345", new BigDecimal("100000"));
+        verify(restTemplate).postForObject(
+                eq("http://enrollment-service:8084/api/v1/enrollments/internal/enroll"),
+                any(HttpEntity.class),
+                eq(String.class));
     }
 
     @Test

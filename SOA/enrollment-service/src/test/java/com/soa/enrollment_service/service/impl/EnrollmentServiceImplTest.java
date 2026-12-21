@@ -51,7 +51,7 @@ class EnrollmentServiceImplTest {
         enrollmentService.createEnrollment(5L, "  Student@TEST.com ", 10L, 2L, "Spring Boot", 250000.0, "/cover.png");
 
         ArgumentCaptor<Enrollment> captor = ArgumentCaptor.forClass(Enrollment.class);
-        verify(enrollmentRepository).save(captor.capture());
+        verify(enrollmentRepository).saveAndFlush(captor.capture());
 
         Enrollment saved = captor.getValue();
         assertEquals(5L, saved.getUserId());

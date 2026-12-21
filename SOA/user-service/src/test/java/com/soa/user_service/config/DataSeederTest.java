@@ -5,12 +5,14 @@ import com.soa.user_service.entity.Role;
 import com.soa.user_service.entity.User;
 import com.soa.user_service.repository.RoleRepository;
 import com.soa.user_service.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
 
@@ -29,6 +31,12 @@ class DataSeederTest {
 
     @InjectMocks
     private DataSeeder dataSeeder;
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(dataSeeder, "adminEmail", "admin@gmail.com");
+        ReflectionTestUtils.setField(dataSeeder, "adminPassword", "123456");
+    }
 
     @Test
     void run_whenEmptyDatabase_seedsRolesAndAdmin() throws Exception {
